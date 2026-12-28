@@ -56,6 +56,7 @@ A change in a configured high-risk area always needs a named person's approval.
 | Command | Job |
 |---|---|
 | `/add:setup` | Inspect the repo, interview, preview, then write the setup |
+| `/add:manage` | Run the primary manager session (section 15) |
 | `/add:start` | Discover and Design for a product or large feature |
 | `/add:plan` | Write task specs |
 | `/add:board` | Refresh the shared board and give its link |
@@ -88,6 +89,7 @@ Setup writes these to the project's `.claude/agents/` from templates, so each te
 
 | Agent | May | Must not |
 |---|---|---|
+| Manager | Break down, assign, check results, ask people, update the board | Write product code; review its own plan as if independent; approve for a person |
 | Planner | Read code, write specs and docs | Write product code |
 | Developer | Write tests and code on a task branch | Merge, change the spec, weaken a test to pass |
 | Reviewer | Read the spec, diff and code; run tests | Change files; see the developer's reasoning |
@@ -116,6 +118,7 @@ index.md                           generated overview: who does what now
 specs/<task-id>.md                 task specs
 plan/milestones/<id>.json          one file per milestone
 plan/tasks/<id>.json               one file per task, with its QA cases
+manager/<team>.json                which manager session is active, and its running tasks
 BOARD.md                           generated board, readable on GitHub
 contracts/<name>.md                shared APIs and data shapes, with acceptance per team
 decisions/<date>-<slug>.md         one file per decision
@@ -233,3 +236,40 @@ appear at the next update. The board always shows its last update time, so old d
 **Limits:** scripts and hooks cannot publish the artifact; only a session with the artifact tools can. If they are
 missing, `BOARD.md` continues to work. The board never contains source code, secrets or individual performance
 scores. For a private project, setup asks before the first artifact is published.
+
+## 15. Manager mode: the engine
+
+The person talks to **one primary session**, the manager. It stays live and gives the work to sub-sessions. Other
+commands still work alone, for a person who wants to run one step.
+
+**The loop**
+
+1. Load the state from the context branch.
+2. Break down any work that is not ready (section 13).
+3. Choose ready tasks whose dependencies are done and whose files do not overlap.
+4. Start one developer sub-session per task, each in its own git worktree. Default limit: three at once.
+5. When one finishes, run the gate, then start a **fresh** reviewer sub-session.
+6. Send confirmed findings back to a developer. After three failed rounds, mark the task `blocked`.
+7. Save state and evidence, and refresh the board.
+8. Continue. Stop only when no task can move, a cost limit is reached, or the person says stop.
+
+**When a person is needed,** the manager records the question on the board and continues with other ready tasks. It
+never treats silence, a sub-session's report or a file as approval.
+
+**What passes between sessions:** a sub-session receives only its task spec, named files and rules. It returns a
+short report: result, branch and commit, evidence, open problems. The manager checks the commit and the evidence and
+does not accept the report alone. This also keeps the manager's context small.
+
+**The manager can be replaced.** All state is in files, never only in the chat. `manager/<team>.json` holds the
+session name, person, start time and last heartbeat. A second manager for the same team is refused while the
+heartbeat is under 30 minutes old, unless a person confirms the takeover. A new manager checks real branches and
+commits before it restarts any task that was running. Each team has its own manager; managers coordinate through
+contracts and the board.
+
+**How sub-sessions run:** version 1 uses Claude Code background subagents with worktree isolation. Separate full
+sessions and agent teams can be added later behind the same task format. Agent teams are experimental in Claude Code
+today, so nothing depends on them.
+
+**Limit:** a local manager works only while its computer is awake and Claude Code is open, and while usage limits
+allow. Round-the-clock work needs a machine or cloud session that stays on. After a stop, `/add:manage` continues
+from the saved state.

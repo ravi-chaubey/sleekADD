@@ -9,3 +9,5 @@
 | 2026-12-28 | Node.js 20+, no runtime dependencies | Planner; owner may change it |
 | 2026-12-28 | Every plan is broken down; one shared board shows tracking and QA for managers and teams | Owner |
 | 2026-12-28 | The board is a view of the context branch files: `BOARD.md` plus a Claude artifact | Planner; owner may change it |
+| 2026-12-28 | Manager mode is the engine: one live primary session gives work to sub-sessions | Owner |
+| 2026-12-28 | Version 1 uses background subagents in worktrees, not experimental agent teams | Planner; owner may change it |
