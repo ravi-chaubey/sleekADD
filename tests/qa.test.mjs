@@ -78,3 +78,26 @@ test('a new commit resets results to not run', () => {
   assert.equal(t.qa[0].result, 'passed', 'input is not changed');
   assert.deepEqual(resetQaForCommit(t, C1), t, 'the same commit keeps the results');
 });
+
+test('a QA record on a done task is refused', () => {
+  const t = { ...withCases(), state: 'done' };
+  assert.throws(() => recordQa(t, 'q1', 'failed', { ranBy: 'Asha' }), /task is done; reopen it first/);
+});
+
+test('a new commit on a done or verifying task sets it back to building with a history entry', () => {
+  for (const state of ['done', 'verifying']) {
+    const t = { ...withCases(), state };
+    const r = resetQaForCommit(t, C2, { by: 'Asha', now: '2026-01-05T00:00:00.000Z' });
+    assert.equal(r.state, 'building', state);
+    assert.deepEqual(r.history.at(-1), {
+      state: 'building', at: '2026-01-05T00:00:00.000Z', by: 'Asha', reason: `new commit ${C2}`,
+    });
+    assert.equal(t.state, state, 'input is not changed');
+  }
+  const b = resetQaForCommit({ ...withCases(), state: 'building' }, C2, { by: 'Asha' });
+  assert.equal(b.history.length, 1, 'a building task gets no extra entry');
+  const first = resetQaForCommit({ ...withCases(), commit: null, state: 'verifying' }, C2, { by: 'Asha' });
+  assert.equal(first.state, 'verifying', 'a first commit is not a new commit');
+  const same = resetQaForCommit({ ...withCases(), state: 'done' }, C1, { by: 'Asha' });
+  assert.equal(same.state, 'done', 'the same commit changes nothing');
+});

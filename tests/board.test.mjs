@@ -142,3 +142,25 @@ test('plan problems show on the board instead of failing it', () => {
   assert.match(data.needsAttention.planProblems.join('\n'), /unknown dependency "ghost"/);
   assert.match(renderMarkdown(data), /ghost/);
 });
+
+test('Markdown link and image syntax in user text is escaped', () => {
+  const dir = tmpContext();
+  const title = '![x](https://evil.example/p.png) [Approve](https://evil.example/a)';
+  writeJson(dir, 'plan/tasks/t1.json', makeTask({ title, owner: 'a_b *c* `d` # e | f \\ g <h>' }));
+  const out = renderMarkdown(buildBoardData(dir, { now: NOW }));
+  assert.doesNotMatch(out, /(^|[^\\])!\[/m);
+  assert.doesNotMatch(out, /(^|[^\\])\]\(/m);
+  assert.doesNotMatch(out, /(^|[^\\])\[Approve/m);
+  assert.match(out, /\\!\\\[x\\\]\\\(https:\/\/evil\.example\/p\.png\\\)/);
+  assert.match(out, /a\\_b \\\*c\\\* \\`d\\` \\# e \\\| f \\\\ g \\<h\\>/);
+});
+
+test('bad task data shows as plan problems on the board, not a crash', () => {
+  const dir = tmpContext();
+  writeJson(dir, 'plan/tasks/t1.json', makeTask({ files: 'src/auth/x.js', state: 'constructor', qa: 'nope', approvals: 'x', history: 'y' }));
+  const data = buildBoardData(dir, { now: NOW, config: config() });
+  assert.deepEqual(data.qa, [], 'a string is not read as QA cases');
+  const out = renderMarkdown(data);
+  assert.match(out, /files must be a list/);
+  assert.match(out, /unknown state/);
+});

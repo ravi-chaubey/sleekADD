@@ -8,6 +8,10 @@ import {
 import { tmpContext, writeJson, writeText, makeTask, planOf, config, T0 } from './helpers.mjs';
 
 const NOW = '2026-01-02T00:00:00.000Z';
+const agreedContract = (extra = {}) => ({
+  name: 'auth-api', version: 2, consumers: ['web', 'ios'], state: 'proposed',
+  acceptedBy: [{ team: 'web', version: 2, by: 'Asha' }, { team: 'ios', version: 2, by: 'Ben' }], ...extra,
+});
 const passedQa = (commit) => [{
   id: 'q1', criterion: 'd1', steps: 's', expected: 'e', type: 'manual', result: 'passed',
   evidence: 'looked fine', ranBy: 'Asha', commit,
@@ -22,7 +26,7 @@ test('loadPlan reads goal, milestones, tasks and contracts', () => {
   writeJson(dir, 'plan/milestones/m1.json', { id: 'm1', title: 'First', order: 1 });
   writeJson(dir, 'plan/tasks/t2.json', makeTask({ id: 't2' }));
   writeJson(dir, 'plan/tasks/t1.json', makeTask());
-  writeJson(dir, 'contracts/auth-api.json', { name: 'auth-api', state: 'agreed' });
+  writeJson(dir, 'contracts/auth-api.json', agreedContract());
   const plan = loadPlan(dir);
   assert.equal(plan.goal, 'Ship login');
   assert.deepEqual(plan.milestones.map((m) => m.id), ['m1', 'm2']);
@@ -73,6 +77,25 @@ test('duplicate and unsafe ids are refused', () => {
   const problems = checkPlan(planOf([makeTask(), makeTask(), makeTask({ id: '../x' })])).join('\n');
   assert.match(problems, /duplicate task id "t1"/);
   assert.match(problems, /task id "\.\.\/x"/);
+});
+
+test('bad task data is reported, not a crash', () => {
+  const problems = checkPlan(planOf([
+    makeTask({ files: 'src/a.js', state: 'constructor' }),
+    makeTask({ id: 't2', doneCriteria: 'x', qa: 'y', approvals: 'z', history: {} }),
+    makeTask({ id: 't3', state: undefined }),
+    null,
+  ])).join('\n');
+  assert.match(problems, /task t1: files must be a list/);
+  assert.match(problems, /task t1: unknown state "constructor"/);
+  assert.match(problems, /task t2: doneCriteria must be a list/);
+  assert.match(problems, /task t2: qa must be a list/);
+  assert.match(problems, /task t2: approvals must be a list/);
+  assert.match(problems, /task t2: history must be a list/);
+  assert.match(problems, /task t3: unknown state undefined/);
+  assert.match(problems, /must be an object/);
+  assert.throws(() => setTaskState(makeTask({ state: 'constructor' }), 'ready', { by: 'X', now: NOW }), /unknown state "constructor"/);
+  assert.throws(() => setTaskState(makeTask({ state: 'toString' }), 'building', { by: 'X', now: NOW }), /SleekError|not allowed|unknown state/);
 });
 
 test('a QA case for an unknown done criterion is a problem', () => {
@@ -136,7 +159,33 @@ test('a contract dependency is met only when the contract is agreed', () => {
   assert.match(proposed.missing.join('\n'), /contract auth-api is not agreed \(state proposed\)/);
   const missing = isReady(t, planOf([t]));
   assert.match(missing.missing.join('\n'), /contract auth-api is unknown/);
-  assert.equal(isReady(t, planOf([t], { 'auth-api': { name: 'auth-api', state: 'agreed' } })).ready, true);
+  assert.equal(isReady(t, planOf([t], { 'auth-api': agreedContract() })).ready, true);
+});
+
+test('a contract dependency is met while the provider task is still building', () => {
+  const dir = tmpContext();
+  writeJson(dir, 'plan/tasks/provider.json', makeTask({ id: 'provider', team: 'api', state: 'building' }));
+  writeJson(dir, 'plan/tasks/client.json', makeTask({ id: 'client', dependsOn: ['contract:auth-api'] }));
+  writeJson(dir, 'contracts/auth-api.json', agreedContract());
+  const plan = loadPlan(dir);
+  assert.equal(plan.contracts['auth-api'].state, 'agreed');
+  const client = plan.tasks.find((t) => t.id === 'client');
+  assert.deepEqual(isReady(client, plan, config()), { ready: true, missing: [] });
+});
+
+test('a stored "agreed" is not trusted: the state comes from acceptedBy', () => {
+  const dir = tmpContext();
+  writeJson(dir, 'plan/tasks/client.json', makeTask({ id: 'client', dependsOn: ['contract:auth-api'] }));
+  writeJson(dir, 'contracts/auth-api.json', agreedContract({ state: 'agreed', acceptedBy: [] }));
+  const plan = loadPlan(dir);
+  assert.equal(plan.contracts['auth-api'].state, 'proposed');
+  const r = isReady(plan.tasks[0], plan);
+  assert.equal(r.ready, false);
+  assert.match(r.missing.join('\n'), /contract auth-api is not agreed/);
+  const old = agreedContract({ acceptedBy: [{ team: 'web', version: 2 }, { team: 'ios', version: 1 }] });
+  assert.equal(isReady(plan.tasks[0], planOf(plan.tasks, { 'auth-api': old })).ready, false, 'an older version is not enough');
+  const noConsumers = agreedContract({ consumers: [], state: 'agreed' });
+  assert.equal(isReady(plan.tasks[0], planOf(plan.tasks, { 'auth-api': noConsumers })).ready, false);
 });
 
 // ---------- high risk ----------
@@ -149,6 +198,15 @@ test('risk high or files in a risk area make a task high risk', () => {
   assert.equal(isHighRisk(makeTask({ files: ['src/authx/a.js'] }), config()), false);
   assert.equal(isHighRisk(makeTask(), config()), false);
   assert.equal(isHighRisk(makeTask({ files: ['lib/a'] }), config({ riskAreas: ['lib/'] })), true, 'plain string risk areas');
+});
+
+test('the repo root and absolute paths are high risk for a risk area', () => {
+  for (const f of ['.', './', '/', '', '/src/auth/', '/src/auth/token.js', '/src', './/src/auth', 'src\\auth\\x.js']) {
+    assert.equal(isHighRisk(makeTask({ files: [f] }), config()), true, JSON.stringify(f));
+  }
+  assert.equal(isHighRisk(makeTask({ files: ['/src/authx/a.js'] }), config()), false);
+  assert.equal(isHighRisk(makeTask({ files: ['src/login/'] }), config({ riskAreas: ['/'] })), true, 'a root risk area');
+  assert.equal(isHighRisk(makeTask({ files: 'src/auth/x.js' }), config()), true, 'a string is read as one file');
 });
 
 // ---------- setTaskState ----------
@@ -169,6 +227,15 @@ test('planned -> ready -> building -> verifying works and appends history', () =
   assert.equal(t0.state, 'planned', 'input is not changed');
   assert.equal(t0.history.length, 1, 'input history is not changed');
   assert.equal(setTaskState(t3, 'building', { by: 'Dev', now: NOW }).state, 'building');
+});
+
+test('done -> building reopens a task only with a reason', () => {
+  const t = makeTask({ state: 'done', commit: 'abc1234', qa: passedQa('abc1234') });
+  assert.throws(() => setTaskState(t, 'building', { by: 'Ravi', now: NOW }), /reason/);
+  const r = setTaskState(t, 'building', { by: 'Ravi', now: NOW, reason: 'Bug found in review' });
+  assert.equal(r.state, 'building');
+  assert.deepEqual(r.history.at(-1), { state: 'building', at: NOW, by: 'Ravi', reason: 'Bug found in review' });
+  assert.throws(() => setTaskState(t, 'verifying', { by: 'Ravi', now: NOW, reason: 'x' }), /done -> verifying/);
 });
 
 test('a state change needs a name', () => {

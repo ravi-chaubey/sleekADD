@@ -75,6 +75,9 @@ test('task approve and qa record work through the CLI', () => {
   assert.equal(r.status, 0, r.stderr);
   r = cli('qa', 'record', 't1', '--case', 'q1', '--result', 'passed', '--by', 'Asha', '--commit', 'def5678', '--context', dir);
   assert.equal(r.status, 0, r.stderr);
+  assert.equal(task(dir, 't1').state, 'building', 'a new commit sends the task back to building');
+  r = cli('task', 'set-state', 't1', '--state', 'verifying', '--by', 'Asha', '--context', dir);
+  assert.equal(r.status, 0, r.stderr);
   r = cli('task', 'set-state', 't1', '--state', 'done', '--by', 'Ravi', '--context', dir);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(task(dir, 't1').state, 'done');
@@ -129,4 +132,59 @@ test('release record, metrics, board build and board html work through the CLI',
   r = cli('board', 'html', '--context', dir);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /--out/);
+});
+
+test('qa record on a done task is refused; set-state reopens it with a reason', () => {
+  const dir = tmpContext();
+  const qa = [{ ...makeTask().qa[0], result: 'passed', ranBy: 'Asha', evidence: 'ok', commit: 'abc1234' }];
+  writeJson(dir, 'plan/tasks/t1.json', makeTask({ state: 'done', commit: 'abc1234', qa }));
+  let r = cli('qa', 'record', 't1', '--case', 'q1', '--result', 'failed', '--by', 'Asha', '--commit', 'def5678', '--context', dir);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /task is done; reopen it first/);
+  assert.equal(task(dir, 't1').state, 'done');
+  assert.equal(task(dir, 't1').commit, 'abc1234');
+  r = cli('task', 'set-state', 't1', '--state', 'building', '--by', 'Ravi', '--context', dir);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /reason/);
+  r = cli('task', 'set-state', 't1', '--state', 'building', '--by', 'Ravi', '--reason', 'New bug', '--context', dir);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(task(dir, 't1').state, 'building');
+  r = cli('qa', 'record', 't1', '--case', 'q1', '--result', 'failed', '--by', 'Asha', '--commit', 'def5678', '--context', dir);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(task(dir, 't1').qa[0].result, 'failed');
+});
+
+test('qa record with a new commit on a verifying task sets it back to building', () => {
+  const dir = tmpContext();
+  const qa = [{ ...makeTask().qa[0], result: 'passed', ranBy: 'Asha', evidence: 'ok', commit: 'abc1234' }];
+  writeJson(dir, 'plan/tasks/t1.json', makeTask({ state: 'verifying', commit: 'abc1234', qa }));
+  const r = cli('qa', 'record', 't1', '--case', 'q1', '--result', 'failed', '--by', 'Asha', '--commit', 'def5678', '--context', dir);
+  assert.equal(r.status, 0, r.stderr);
+  const t = task(dir, 't1');
+  assert.equal(t.state, 'building');
+  assert.equal(t.history.at(-1).state, 'building');
+  assert.match(r.stdout, /building/);
+});
+
+test('bad task data gives a clear error, not an unexpected error', () => {
+  const dir = tmpContext();
+  writeJson(dir, 'plan/tasks/t1.json', makeTask({ files: 'src/a.js', state: 'constructor' }));
+  for (const args of [
+    ['task', 'set-state', 't1', '--state', 'ready', '--by', 'Ravi'],
+    ['qa', 'record', 't1', '--case', 'q1', '--result', 'failed', '--by', 'Asha', '--commit', 'abc1234'],
+    ['task', 'approve', 't1', '--kind', 'design', '--by', 'Ravi'],
+  ]) {
+    const r = cli(...args, '--context', dir);
+    assert.equal(r.status, 1, args.join(' '));
+    assert.doesNotMatch(r.stderr, /Unexpected error/);
+    assert.match(r.stderr, /files must be a list/);
+    assert.match(r.stderr, /unknown state "constructor"/);
+  }
+  for (const args of [['plan', 'check'], ['board', 'build']]) {
+    const r = cli(...args, '--context', dir);
+    assert.doesNotMatch(r.stderr, /Unexpected error/, args.join(' '));
+  }
+  writeText(dir, 'plan/tasks/t2.json', 'null\n');
+  const r = cli('board', 'build', '--context', dir);
+  assert.doesNotMatch(r.stderr, /Unexpected error/);
 });

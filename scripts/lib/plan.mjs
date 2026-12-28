@@ -9,6 +9,7 @@ export const STATES = Object.freeze(['planned', 'ready', 'building', 'verifying'
 export const RISKS = Object.freeze(['low', 'medium', 'high']);
 export const APPROVAL_KINDS = Object.freeze(['design', 'highRisk', 'release']);
 
+const LIST_KEYS = ['dependsOn', 'files', 'doneCriteria', 'qa', 'approvals', 'history'];
 const TASK_KEYS = ['id', 'title', 'milestone', 'team', 'owner', 'result', 'risk', 'dependsOn', 'files',
   'doneCriteria', 'qa', 'state', 'blocked', 'approvals', 'branch', 'commit', 'pr', 'history'];
 const QA_KEYS = ['id', 'criterion', 'steps', 'expected', 'type', 'result', 'evidence', 'ranBy', 'commit'];
@@ -46,6 +47,22 @@ export function listFiles(dir, ext) {
     .sort();
 }
 
+const isObject = (x) => typeof x === 'object' && x !== null && !Array.isArray(x);
+const list = (x) => (Array.isArray(x) ? x : []);
+
+/**
+ * The state of a contract, made from its acceptance data. A stored "agreed" is never trusted.
+ * Agreed only when it names at least one consumer team and each one accepted the current version.
+ */
+export function contractState(contract) {
+  if (!isObject(contract)) return 'proposed';
+  const { version, consumers, acceptedBy } = contract;
+  if (version === undefined || version === null || !Array.isArray(consumers) || consumers.length === 0) return 'proposed';
+  const accepted = list(acceptedBy).filter(isObject);
+  const all = consumers.every((team) => accepted.some((a) => a.team === team && a.version === version));
+  return all ? 'agreed' : 'proposed';
+}
+
 /** Read the plan from a context folder. */
 export function loadPlan(contextDir) {
   const goalFile = join(contextDir, 'plan', 'goal.md');
@@ -57,25 +74,45 @@ export function loadPlan(contextDir) {
   const milestones = listFiles(join(contextDir, 'plan', 'milestones'), '.json')
     .map((f) => readJson(contextDir, `plan/milestones/${f}`))
     .sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || String(a.id).localeCompare(String(b.id)));
-  const tasks = listFiles(join(contextDir, 'plan', 'tasks'), '.json')
-    .map((f) => readJson(contextDir, `plan/tasks/${f}`));
+  const tasks = listFiles(join(contextDir, 'plan', 'tasks'), '.json').map((f) => {
+    const t = readJson(contextDir, `plan/tasks/${f}`);
+    if (!isObject(t)) throw new SleekError(`plan/tasks/${f} must hold one JSON object`);
+    return t;
+  });
   const contracts = {};
   for (const f of listFiles(join(contextDir, 'contracts'), '.json')) {
     const c = readJson(contextDir, `contracts/${f}`);
-    contracts[typeof c.name === 'string' ? c.name : f.slice(0, -5)] = c;
+    if (!isObject(c)) throw new SleekError(`contracts/${f} must hold one JSON object`);
+    contracts[typeof c.name === 'string' ? c.name : f.slice(0, -5)] = { ...c, state: contractState(c) };
   }
   return { goal, milestones, tasks, contracts };
 }
 
 function deps(task) {
-  return Array.isArray(task.dependsOn) ? task.dependsOn : [];
+  return isObject(task) ? list(task.dependsOn) : [];
+}
+
+/** Problems with the shape of one task: list fields that are not lists, an unknown state. */
+export function taskShapeProblems(t) {
+  if (!isObject(t)) return [`task ${JSON.stringify(t)} must be an object`];
+  const p = [];
+  for (const k of LIST_KEYS) {
+    if (t[k] !== undefined && !Array.isArray(t[k])) p.push(`task ${t.id}: ${k} must be a list`);
+  }
+  if (!STATES.includes(t.state)) p.push(`task ${t.id}: unknown state ${JSON.stringify(t.state) ?? 'undefined'} (use ${STATES.join(', ')})`);
+  for (const k of ['doneCriteria', 'qa']) {
+    if (list(t[k]).some((x) => !isObject(x))) p.push(`task ${t.id}: each ${k} entry must be an object`);
+  }
+  return p;
 }
 
 /** Check the whole plan. Returns a list of problems; [] means the plan is valid. */
 export function checkPlan(plan) {
   const problems = [];
-  const tasks = plan.tasks || [];
+  const all = list(plan.tasks);
   const contracts = plan.contracts || {};
+  for (const t of all) if (!isObject(t)) problems.push(...taskShapeProblems(t));
+  const tasks = all.filter(isObject);
   const ids = new Set();
   for (const t of tasks) {
     if (!isSafeId(t.id)) {
@@ -92,19 +129,19 @@ export function checkPlan(plan) {
     mids.add(m.id);
   }
   for (const t of tasks) {
-    if (t.dependsOn !== undefined && !Array.isArray(t.dependsOn)) problems.push(`task ${t.id}: dependsOn must be a list`);
+    problems.push(...taskShapeProblems(t));
     for (const d of deps(t)) {
       if (typeof d === 'string' && d.startsWith('contract:')) {
         const name = d.slice('contract:'.length);
-        if (!contracts[name]) problems.push(`task ${t.id}: unknown contract "${name}"`);
+        if (!Object.hasOwn(contracts, name)) problems.push(`task ${t.id}: unknown contract "${name}"`);
       } else if (!ids.has(d)) problems.push(`task ${t.id}: unknown dependency ${JSON.stringify(d)}`);
     }
     if (filled(t.milestone) && mids.size && !mids.has(t.milestone)) {
       problems.push(`task ${t.id}: unknown milestone "${t.milestone}"`);
     }
-    const criteria = new Set((t.doneCriteria || []).map((c) => c.id));
+    const criteria = new Set(list(t.doneCriteria).filter(isObject).map((c) => c.id));
     const caseIds = new Set();
-    for (const q of t.qa || []) {
+    for (const q of list(t.qa).filter(isObject)) {
       if (caseIds.has(q.id)) problems.push(`task ${t.id}: duplicate QA case id "${q.id}"`);
       caseIds.add(q.id);
       if (!criteria.has(q.criterion)) problems.push(`task ${t.id}: QA case ${q.id} checks unknown done criterion "${q.criterion}"`);
@@ -152,13 +189,15 @@ export function isReady(task, plan = { tasks: [], contracts: {} }, config) {
   for (const c of criteria) {
     if (!qa.some((q) => q.criterion === c.id)) missing.push(`done criterion ${c.id} has no QA case`);
   }
-  const tasks = new Map((plan.tasks || []).map((t) => [t.id, t]));
+  const tasks = new Map(list(plan.tasks).filter(isObject).map((t) => [t.id, t]));
   for (const d of deps(task)) {
     if (typeof d === 'string' && d.startsWith('contract:')) {
       const name = d.slice('contract:'.length);
-      const c = (plan.contracts || {})[name];
+      const contracts = plan.contracts || {};
+      const c = Object.hasOwn(contracts, name) ? contracts[name] : null;
+      const state = c ? contractState(c) : null;
       if (!c) missing.push(`contract ${name} is unknown`);
-      else if (c.state !== 'agreed') missing.push(`contract ${name} is not agreed (state ${c.state})`);
+      else if (state !== 'agreed') missing.push(`contract ${name} is not agreed (state ${state}): each consumer team must accept version ${c.version}`);
     } else {
       const t = tasks.get(d);
       if (!t) missing.push(`dependency ${d} is unknown`);
@@ -168,26 +207,33 @@ export function isReady(task, plan = { tasks: [], contracts: {} }, config) {
   return { ready: missing.length === 0, missing };
 }
 
-function normPath(p) {
-  let s = String(p).replace(/\\/g, '/').replace(/^(\.\/)+/, '');
-  if (!s.endsWith('/')) s += '/';
-  return s;
+/**
+ * A path in one form: forward slashes, no leading "/" or "./", one trailing "/".
+ * The repo root (".", "./", "/" or "") becomes "", which holds every path.
+ */
+export function normPath(p) {
+  let s = String(p ?? '').trim().replace(/\\/g, '/').replace(/\/{2,}/g, '/');
+  s = s.replace(/^(\.?\/)+/, '');
+  s = s.split('/').filter((seg) => seg !== '.').join('/');
+  if (s === '' || s === '/') return '';
+  return s.endsWith('/') ? s : `${s}/`;
 }
 
 /** High risk: risk "high", or a task file inside (or holding) a config risk area path. */
 export function isHighRisk(task, config) {
   if (task.risk === 'high') return true;
   const areas = [];
-  for (const a of (config && config.riskAreas) || []) {
+  for (const a of list(config && config.riskAreas)) {
     if (typeof a === 'string') areas.push(a);
     else if (a && Array.isArray(a.paths)) areas.push(...a.paths);
   }
-  const files = (task.files || []).map(normPath);
+  const raw = typeof task.files === 'string' ? [task.files] : list(task.files);
+  const files = raw.map(normPath);
   return areas.map(normPath).some((a) => files.some((f) => f.startsWith(a) || a.startsWith(f)));
 }
 
 function hasApproval(task, kind) {
-  return (task.approvals || []).some((a) => a.kind === kind && filled(a.by));
+  return list(task.approvals).some((a) => isObject(a) && a.kind === kind && filled(a.by));
 }
 
 const NEXT = {
@@ -195,6 +241,7 @@ const NEXT = {
   ready: ['building'],
   building: ['verifying'],
   verifying: ['building', 'done'],
+  done: ['building'], // reopen: needs a reason
 };
 
 function refuse(msg) {
@@ -203,7 +250,7 @@ function refuse(msg) {
 
 function doneProblems(task, { config, evidenceFor }) {
   const p = [];
-  const qa = task.qa || [];
+  const qa = list(task.qa);
   if (!filled(task.commit)) p.push('the task has no commit');
   if (qa.length === 0) p.push('the task has no QA case');
   for (const q of qa) {
@@ -225,6 +272,8 @@ function doneProblems(task, { config, evidenceFor }) {
 /** Move a task to a new state. Refuses changes that are not allowed. Returns a new task. */
 export function setTaskState(task, state, { by, reason, unblockBy, now, config, evidenceFor, plan } = {}) {
   if (!STATES.includes(state)) refuse(`unknown state "${state}" (use ${STATES.join(', ')})`);
+  const shape = taskShapeProblems(task);
+  if (shape.length) refuse(`task ${task && task.id} is not valid:\n- ${shape.join('\n- ')}`);
   if (!filled(by)) refuse('a state change needs the name of the person or agent who makes it (--by)');
   const from = task.state;
   const at = toIso(now);
@@ -241,7 +290,11 @@ export function setTaskState(task, state, { by, reason, unblockBy, now, config, 
     if (state !== prev) refuse(`blocked -> ${state} is not allowed: a blocked task goes back to its previous state ${prev}`);
     next.blocked = null;
   } else {
-    if (!(NEXT[from] || []).includes(state)) refuse(`${from} -> ${state} is not allowed`);
+    if (!Object.hasOwn(NEXT, from) || !NEXT[from].includes(state)) refuse(`${from} -> ${state} is not allowed`);
+    if (from === 'done') {
+      if (!filled(reason)) refuse('done -> building reopens the task: it needs a reason (--reason)');
+      entry.reason = reason.trim();
+    }
     if (state === 'ready') {
       const r = isReady(task, plan || { tasks: [task], contracts: {} }, config);
       if (!r.ready) refuse(`task ${task.id} is not ready:\n- ${r.missing.join('\n- ')}`);
@@ -252,7 +305,7 @@ export function setTaskState(task, state, { by, reason, unblockBy, now, config, 
     }
   }
   next.state = state;
-  next.history = [...(task.history || []), entry];
+  next.history = [...list(task.history), entry];
   return next;
 }
 
@@ -261,7 +314,7 @@ export function approve(task, kind, by, now) {
   if (!APPROVAL_KINDS.includes(kind)) throw new SleekError(`unknown approval kind "${kind}" (use ${APPROVAL_KINDS.join(', ')})`);
   if (!filled(by)) throw new SleekError('an approval needs the name of the person who approves (--by)');
   const next = structuredClone(task);
-  next.approvals = [...(task.approvals || []), { kind, by: by.trim(), at: toIso(now) }];
+  next.approvals = [...list(task.approvals), { kind, by: by.trim(), at: toIso(now) }];
   return next;
 }
 
@@ -297,5 +350,7 @@ export function findTask(contextDir, id) {
   const plan = loadPlan(contextDir);
   const task = plan.tasks.find((t) => t.id === id);
   if (!task) throw new SleekError(`No task "${id}" in plan/tasks`);
+  const shape = taskShapeProblems(task);
+  if (shape.length) throw new SleekError(`task ${id} is not valid:\n- ${shape.join('\n- ')}`);
   return { plan, task };
 }

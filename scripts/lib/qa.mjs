@@ -1,7 +1,7 @@
 // QA results (spec section 16). Results belong to a commit.
 // A manual result needs a person's name. An automated pass needs gate evidence for the same commit.
 import { SleekError } from './errors.mjs';
-import { filled } from './plan.mjs';
+import { filled, toIso } from './plan.mjs';
 
 export const COMMIT = /^[0-9a-f]{7,64}$/i;
 const RESULTS = ['passed', 'failed'];
@@ -12,8 +12,10 @@ function refuse(msg) {
 
 /** Record one QA result for one commit. Returns a new task. */
 export function recordQa(task, caseId, result, { evidence, ranBy, commit, gateEvidence } = {}) {
+  if (task.state === 'done') refuse('task is done; reopen it first (sleekadd task set-state <id> --state building --reason <why>)');
   if (!RESULTS.includes(result)) refuse(`QA result must be passed or failed (found ${JSON.stringify(result)})`);
-  const index = (task.qa || []).findIndex((q) => q.id === caseId);
+  if (!Array.isArray(task.qa)) refuse(`task ${task.id}: qa must be a list`);
+  const index = task.qa.findIndex((q) => q.id === caseId);
   if (index === -1) refuse(`unknown QA case "${caseId}" in task ${task.id}`);
   const c = commit ?? task.commit;
   if (!filled(c)) refuse(`task ${task.id} has no commit yet: give the commit the result belongs to`);
@@ -43,12 +45,20 @@ export function recordQa(task, caseId, result, { evidence, ranBy, commit, gateEv
   return next;
 }
 
-/** New code on the task: results of other commits go back to "not run". Returns a new task. */
-export function resetQaForCommit(task, newCommit) {
+/**
+ * New code on the task: results of other commits go back to "not run".
+ * A done or verifying task goes back to building, with a history entry. Returns a new task.
+ */
+export function resetQaForCommit(task, newCommit, { by, now } = {}) {
   if (!filled(newCommit) || !COMMIT.test(newCommit)) refuse(`commit ${JSON.stringify(newCommit)} must be a git commit hash`);
   const next = structuredClone(task);
   if (task.commit === newCommit) return next;
   next.commit = newCommit;
+  if (filled(task.commit) && (task.state === 'done' || task.state === 'verifying')) {
+    next.state = 'building';
+    const entry = { state: 'building', at: toIso(now), by: filled(by) ? by.trim() : 'sleekadd', reason: `new commit ${newCommit}` };
+    next.history = [...(Array.isArray(task.history) ? task.history : []), entry];
+  }
   next.qa = (next.qa || []).map((q) => (q.commit === newCommit ? q
     : { ...q, result: 'not run', evidence: null, ranBy: null, commit: null }));
   return next;

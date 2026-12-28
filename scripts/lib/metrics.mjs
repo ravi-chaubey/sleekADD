@@ -29,7 +29,7 @@ function leadTimes(tasks) {
   const out = [];
   for (const t of tasks || []) {
     if (t.state !== 'done') continue;
-    const h = (t.history || []).filter((e) => !Number.isNaN(time(e.at)));
+    const h = (Array.isArray(t.history) ? t.history : []).filter((e) => e && !Number.isNaN(time(e.at)));
     const start = h.find((e) => e.state === 'building');
     const end = [...h].reverse().find((e) => e.state === 'done');
     if (start && end && time(end.at) >= time(start.at)) out.push((time(end.at) - time(start.at)) / HOUR);

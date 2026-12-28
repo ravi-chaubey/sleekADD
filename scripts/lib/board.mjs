@@ -18,6 +18,12 @@ const cut = (s, n) => {
   return t.length > n ? `${t.slice(0, n - 1)}…` : t;
 };
 
+/** A task's QA cases, sorted by id. Bad data gives no cases (plan check reports it). */
+function cases(t) {
+  return (Array.isArray(t.qa) ? t.qa : []).filter((q) => q && typeof q === 'object')
+    .sort((a, b) => byString(String(a.id), String(b.id)));
+}
+
 function group(tasks, key) {
   const out = {};
   for (const t of tasks) {
@@ -83,10 +89,10 @@ export function buildBoardData(contextDir, { now, commit, config } = {}) {
       task: t.id, title: String(t.title ?? ''), owner: t.owner || null,
       reason: (t.blocked && t.blocked.reason) || null, unblockBy: (t.blocked && t.blocked.unblockBy) || null,
     })),
-    failedQa: tasks.flatMap((t) => [...(t.qa || [])].sort((a, b) => byString(String(a.id), String(b.id)))
+    failedQa: tasks.flatMap((t) => cases(t)
       .filter((q) => q.result === 'failed').map((q) => ({ task: t.id, case: q.id, owner: t.owner || null, commit: short(q.commit) }))),
     waitingApprovals: tasks.filter((t) => t.state === 'verifying' && isHighRisk(t, config)
-      && !(t.approvals || []).some((a) => a.kind === 'highRisk' && a.by))
+      && !(Array.isArray(t.approvals) ? t.approvals : []).some((a) => a && a.kind === 'highRisk' && a.by))
       .map((t) => ({ task: t.id, title: String(t.title ?? ''), kind: 'highRisk', approver })),
   };
 
@@ -96,7 +102,7 @@ export function buildBoardData(contextDir, { now, commit, config } = {}) {
     risk: t.risk || null, milestone: t.milestone || null,
   }));
 
-  const qa = tasks.flatMap((t) => [...(t.qa || [])].sort((a, b) => byString(String(a.id), String(b.id))).map((q) => ({
+  const qa = tasks.flatMap((t) => cases(t).map((q) => ({
     task: t.id, case: q.id, criterion: q.criterion ?? null, type: q.type ?? null, result: q.result || 'not run',
     ranBy: q.ranBy || null, commit: short(q.commit), expected: cut(q.expected, 120),
   })));
@@ -148,9 +154,9 @@ const titleOf = (d) => `Board: ${d.goal || 'no goal yet'}`;
 
 // ---------- Markdown ----------
 
+/** User text as plain Markdown text: no links, images, HTML or tables can come from it. */
 function md(s) {
-  return String(s ?? '').replace(/\r?\n/g, ' ').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/\|/g, '\\|');
+  return String(s ?? '').replace(/\r?\n|\r/g, ' ').replace(/&/g, '&amp;').replace(/[\\`*_[\]()!<>#|]/g, '\\$&');
 }
 
 function mdTable(head, rows, empty) {
