@@ -347,3 +347,8 @@ test('history time defaults are ISO strings', () => {
   const t = setTaskState(makeTask({ state: 'ready' }), 'building', { by: 'Dev', now: new Date(T0) });
   assert.equal(t.history.at(-1).at, T0);
 });
+
+test('approve takes a compliance sign-off, as the compliance agents say (spec section 27)', () => {
+  const a = approve(makeTask(), 'compliance', 'Ravi', NOW);
+  assert.equal(a.approvals.at(-1).kind, 'compliance');
+});

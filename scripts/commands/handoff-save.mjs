@@ -27,7 +27,7 @@ export function run({ flags, repo, out }) {
   let files;
   let where;
   if (flags.context !== undefined) {
-    const dir = contextFrom(flags);
+    const dir = contextFrom(flags, repo);
     files = saveHandoff(input, cfg, repo, { contextDir: dir, now });
     writePlain(dir, files, input.team);
     writePlain(dir, regenerateAll(dir, cfg, { now }));

@@ -9,7 +9,7 @@ const num = (n) => n.toLocaleString('en-US');
 
 /** --context, or the local clone of the context branch when it exists, or none. */
 function contextDirOf(flags, repo, config) {
-  if (flags.context !== undefined) return contextFrom(flags);
+  if (flags.context !== undefined) return contextFrom(flags, repo);
   if (!config) return null;
   try {
     const dir = contextDirFor(config, repo);
@@ -57,7 +57,7 @@ export function run({ repo, flags, out }) {
   const r = applyDeclutter(plan, contextDir, { now: new Date(), commit });
   let committed = false;
   if (commit && r.removed.length) {
-    // A clone of the context branch: commit the change there. It is pushed with the next `sleekadd context save`.
+    // A clone of the context branch: commit the change there. Push it with `sleekadd context sync`.
     git(['add', '-A', '--', 'teams'], { cwd: contextDir });
     committed = git(['commit', '-q', '-m', `sleekadd: declutter ${r.removed.length} old file(s)`], { cwd: contextDir, allowFail: true }).code === 0;
   }
@@ -66,7 +66,7 @@ export function run({ repo, flags, out }) {
     out(`Removed ${r.removed.length} file(s) from ${contextDir}:`);
     for (const p of r.removed) out(`  ${p}`);
     if (r.changed.length) out(`Archive lines added to: ${r.changed.join(', ')}`);
-    if (committed) out('Committed in the context clone. The next `sleekadd context save` pushes it.');
+    if (committed) out('Committed in the context clone. Push it with `sleekadd context sync --message <text>`.');
   }
   return 0;
 }

@@ -26,7 +26,7 @@ test('plan, board and lesson commands are registered', () => {
   }
 });
 
-test('--context is required for now', () => {
+test('without --context and without a config, the error names --context', () => {
   const r = cli('plan', 'check');
   assert.equal(r.status, 1);
   assert.match(r.stderr, /--context/);

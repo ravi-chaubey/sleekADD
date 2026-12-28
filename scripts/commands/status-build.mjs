@@ -7,7 +7,7 @@ export function run({ flags, repo, out }) {
   const cfg = loadConfig(repo);
   const now = new Date();
   if (flags.context !== undefined) {
-    const dir = contextFrom(flags);
+    const dir = contextFrom(flags, repo);
     const files = regenerateAll(dir, cfg, { now });
     writePlain(dir, files);
     out(`Wrote ${files.map((f) => f.path).join(', ')}`);

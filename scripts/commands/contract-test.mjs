@@ -2,8 +2,8 @@ import { loadContract, contractTest } from '../lib/contract.mjs';
 import { SleekError } from '../lib/errors.mjs';
 import { contextDir } from './contract-accept.mjs';
 
-export async function run({ args, flags, out }) {
-  const dir = contextDir(flags);
+export async function run({ args, flags, repo, out }) {
+  const dir = contextDir(flags, repo);
   if (!args[0]) throw new SleekError('Give the contract name: contract test <name> --base-url <url>');
   if (typeof flags['base-url'] !== 'string') throw new SleekError('--base-url <url> is required');
   const c = loadContract(dir, args[0]);

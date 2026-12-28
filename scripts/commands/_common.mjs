@@ -4,17 +4,34 @@ import { join, resolve, isAbsolute, dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { SleekError } from '../lib/errors.mjs';
 import { loadConfig, CONFIG_PATH } from '../lib/config.mjs';
+import { contextDirFor, initContext } from '../lib/context.mjs';
 import { writeBoard } from '../lib/board.mjs';
 import { COMMIT } from '../lib/qa.mjs';
 import { checkFiles, checkTeamWrite } from '../lib/safety.mjs';
 
-/** The context folder from --context. A later task makes the context clone the default. */
-export function contextFrom(flags) {
-  if (typeof flags.context !== 'string' || !flags.context) {
-    throw new SleekError('--context <dir> is needed: the folder of the context branch');
+/**
+ * The context folder: --context when given (it must exist), otherwise the project's local context clone.
+ * The clone is made with `context init` when it does not exist yet.
+ */
+export function contextFrom(flags, repo) {
+  if (flags.context !== undefined) {
+    if (typeof flags.context !== 'string' || !flags.context) throw new SleekError('--context <dir> needs a folder');
+    const dir = resolve(flags.context);
+    if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new SleekError(`--context ${flags.context} is not a folder`);
+    return dir;
   }
-  const dir = resolve(flags.context);
-  if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new SleekError(`--context ${flags.context} is not a folder`);
+  return defaultContextDir(repo);
+}
+
+/** The project's local context clone, made when it is missing. Needs the project config. */
+export function defaultContextDir(repo) {
+  const root = resolve(repo || process.cwd());
+  if (!existsSync(join(root, CONFIG_PATH))) {
+    throw new SleekError(`No ${CONFIG_PATH} in ${root}. Run /sleekadd:setup first, or give --context <dir>.`);
+  }
+  const config = loadConfig(root);
+  const dir = contextDirFor(config, root);
+  if (!existsSync(join(dir, '.git'))) initContext(config, root);
   return dir;
 }
 

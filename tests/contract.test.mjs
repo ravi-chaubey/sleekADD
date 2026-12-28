@@ -364,7 +364,7 @@ test('CLI contract check, propose, accept and test', async () => {
   }
 });
 
-test('CLI contract commands need --context', () => {
+test('CLI contract commands without --context or a config name --context', () => {
   const r = cli(['contract', 'accept', 'auth-api', '--team', 'web', '--by', 'A']);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /--context/);

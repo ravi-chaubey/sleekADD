@@ -3,7 +3,7 @@ import { contextFrom, need } from './_common.mjs';
 
 export function run({ flags, repo, out }) {
   const team = need(flags, 'team');
-  const state = loadManager(contextFrom(flags), team);
+  const state = loadManager(contextFrom(flags, repo), team);
   const r = reconcile(state || { running: [] }, repo);
   if (flags.json) { out(JSON.stringify(r, null, 2)); return 0; }
   out(`Missing branch: ${r.missingBranch.join(', ') || 'none'}`);

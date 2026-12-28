@@ -4,7 +4,7 @@ import { contextFrom, need, configOrNull } from './_common.mjs';
 import { positiveInt } from './_manager.mjs';
 
 export function run({ flags, repo, out }) {
-  const dir = contextFrom(flags);
+  const dir = contextFrom(flags, repo);
   const config = configOrNull(repo);
   const team = need(flags, 'team');
   const limit = positiveInt(flags, 'limit');
