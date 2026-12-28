@@ -66,27 +66,33 @@ Setup first reads the repository: languages, frameworks, test, lint and build co
 design-system signs, CI, existing agents and the git remote. Then it asks, one question at a time, with choice
 prompts. The detected value is always the first option.
 
-1. **Requirements:** what you build, for whom, the limits, the domain and the regions you serve.
-2. **Plan:** the first goal, its milestones, tasks and QA cases. The planner drafts; you confirm.
+1. **Requirements:** what you build, for whom, the limits, the domain and the regions you serve. Setup saves the
+   text as `requirements.md` on the context branch.
+2. **Plan:** the first goal, its milestones, tasks and QA cases. The planner drafts; you confirm. At the end of
+   setup, every complete task is ready, so you do not need `/sleekadd:plan` again right away.
 3. **Design system:** use the one it found, point to one, or let the designer list what is needed. Then the
    designer drafts UI notes or wireframes.
 4. **Architecture:** the architect proposes a monolith or microservices, with reasons. You approve, and it records
    the decision.
-5. **Engineering rules:** you keep or remove the practices that fit your project, for example tests first, SOLID,
-   KISS, YAGNI, trunk-based work, feature flags, contract tests, observability, OWASP basics, accessibility or
-   mobile practices. Pull requests stay small and easy to review; there is no fixed line limit.
-6. **Release:** GitOps or not, your pipeline, and your secret store. Agents never hold deploy keys.
-7. **Communication:** your communication medium and team names. Setup writes a checklist of tools to connect.
-8. **Plugins and skills:** what the project needs; setup writes missing project skills.
-9. **Shared knowledge:** "Would you like to share knowledge with the teams?" If yes, agents record lessons that all
-   teams can learn from. A lesson becomes a rule only after a person approves it.
-10. **Compliance:** setup suggests compliance packs from your domain and regions (HIPAA, health data, PCI DSS,
+5. **Risk:** the high-risk areas and their paths, and the person who approves high-risk changes.
+6. **Engineering rules:** setup shows the practices that fit your project as one list, for example tests first,
+   SOLID, KISS, YAGNI, trunk-based work, feature flags, contract tests, observability, OWASP basics, accessibility
+   or mobile practices. You keep all, remove some or add some. If the project has no formatter and no linter,
+   setup can add "Add formatter and linter config" as the first task of the plan. Pull requests stay small and easy
+   to review; there is no fixed line limit.
+7. **Release:** GitOps or not, your pipeline, and your secret store. Agents never hold deploy keys.
+8. **Communication:** your communication medium, and each team with its lead and the paths it owns. Setup writes a
+   checklist of tools to connect.
+9. **Plugins and skills:** what the project needs; setup writes missing project skills.
+10. **Shared knowledge:** "Would you like to share knowledge with the teams?" If yes, agents record lessons that all
+    teams can learn from. A lesson becomes a rule only after a person approves it.
+11. **Compliance:** setup suggests compliance packs from your domain and regions (HIPAA, health data, PCI DSS,
     GDPR, DPDP, SOC 2). You confirm them. These are engineering checklists, not legal advice.
 
 If your repository is public, setup warns you first: the context branch is public too.
 
-Setup then shows every file it will write, marked NEW, SAME or CHANGED. It writes new files after your yes, and it
-changes an existing file only when you say yes for that file. At the end it creates the context branch, runs the
+Setup then shows every file it will write, marked NEW, SAME or CHANGED. You give one yes for the list of new
+files, and one yes for each changed file. Setup never changes an existing file without a yes for that file. At the end it creates the context branch, runs the
 health check, prints the command reference below, and reminds you that you can run `/sleekadd:adjust`, or just
 ask, to change an agent or a skill later.
 
@@ -116,16 +122,24 @@ their models. `/sleekadd:adjust` keeps it up to date.
 
 1. `/sleekadd:plan` breaks a goal into tasks. A task is ready only when it has an owner, a team, done criteria, a
    risk level, its dependencies and a QA case for each done criterion.
-2. `/sleekadd:manage` picks ready tasks whose dependencies are done and whose files do not overlap, and starts one
-   developer sub-agent per task, each in its own git worktree, with a short brief.
+2. `/sleekadd:manage` moves planned tasks to ready when their dependencies are done, picks ready tasks whose files
+   do not overlap, and starts one developer sub-agent per task, each in its own git worktree, with a short brief.
+   One manager can run a plan that spans teams (`--team all`). The brief names each dependency's branch and commit,
+   and says to merge it first when it is not in the base yet.
 3. The developer writes tests first, then code. It runs the app locally, runs the gate (your typecheck, lint, test
    and build commands), and opens a pull request with proof in the description: screenshots for UI, test logs for
    backend, server logs after a deploy. Proof is never committed, and logs are masked first.
-4. The test runner runs the real tests. Fresh reviewer judges (correctness, security, maintainability, and any
-   compliance packs) review the change. The final judge decides. One proven bug is enough to send it back.
-5. After three failed rounds, or for a design approval, a high-risk change or a release, the manager asks a person
+4. The manager reads the gate evidence that the developer saved; it does not run the gate again. The test runner
+   runs the real tests. Fresh reviewer judges (correctness, security, maintainability, and any compliance packs)
+   review the change. The final judge decides. One proven bug is enough to send it back.
+5. A high compliance finding waits for a named person: the task cannot be done until that person records a
+   compliance approval.
+6. After a pass, the manager asks you to merge the pull request. sleekADD never merges. A task is done only after
+   QA passes and you confirm the merge.
+7. After three failed rounds, or for a design approval, a high-risk change or a release, the manager asks a person
    with a choice prompt. Silence or an agent's report is never approval.
-6. The board updates after every state change, QA result, approval and handoff.
+8. The board updates after every state change, QA result, approval and handoff. It shows each task's branch and
+   pull request.
 
 ## Where things live
 
@@ -163,17 +177,19 @@ the code disagree, the agent says so.
 |---|---|---|
 | Session start | Prints a short summary of your team's state; sets `SLEEKADD_CLI` for agents | Never |
 | Before a Bash command | Blocks `git push` to main or master, any force-push, and a commit whose staged changes hold a likely secret | Only in these cases |
-| Stop | Reminds you when a branch has work with no handoff | Never |
+| Stop | Names the commits of your branch that no handoff covers yet | Never |
 
 A hook stays silent and succeeds when Node, the config, git or the network is missing.
 
 ## Safety limits
 
-- sleekADD never merges to main, deploys or force-pushes on its own.
+- sleekADD never merges a pull request, deploys or force-pushes on its own. A person merges.
 - Agents never hold deploy keys. Your pipeline's secret store holds them.
 - Secret checks reduce risk. They do not promise that no secret can pass.
 - A plugin runs on each person's machine, so it guides but cannot fully enforce. Turn on branch protection and
   required CI checks in your git host.
+- Known limits in version 1: contracts cover HTTP APIs only (for an in-process module, the provider task goes
+  first, or the client codes against a function signature agreed in the task file). One handoff covers one task.
 - No telemetry. sleekADD makes no network calls except git to your remote, and an optional read-only `gh` check of
   repository visibility.
 

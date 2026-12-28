@@ -396,3 +396,12 @@ test('setTaskRefs records branch, commit and pull request, and checks each', () 
   assert.throws(() => setTaskRefs(t, { pr: 'javascript:alert(1)' }), /https/);
   assert.throws(() => setTaskRefs(t, { pr: 'https://exa mple.com/x' }), /https/);
 });
+
+test('a task in verifying can record its compliance findings without a new state', () => {
+  const v = makeTask({ state: 'verifying' });
+  const r = setTaskState(v, 'verifying', { by: 'manager', now: NOW, complianceHigh: 1 });
+  assert.equal(r.state, 'verifying');
+  assert.equal(r.complianceFindings, 1);
+  assert.match(r.history.at(-1).reason, /high compliance findings: 1/);
+  assert.throws(() => setTaskState(v, 'verifying', { by: 'manager', now: NOW }), /compliance-high/);
+});

@@ -33,10 +33,11 @@ argument-hint: "[goal or feature]"
    3. Each consumer team accepts with a named person: `node "$SLEEKADD_CLI" contract accept <name> --team <id> --by <name>`.
    4. The client task depends on `contract:<name>`. Its developer builds against `node "$SLEEKADD_CLI" stub serve <name>`.
    5. The provider task gets a QA case that runs `contract test <name> --base-url <url>`.
+   6. Contracts are for HTTP APIs in version 1. For an in-process module, the provider task goes first, or the client writes against an agreed function signature written in the task file.
 7. Show the plan to the person as a short table: task, team, owner, risk, depends on. Ask: accept (recommended), change, or stop.
 8. Write `plan/goal.md`, `plan/milestones/<id>.json` (`{id, title, order}`) and `plan/tasks/<id>.json` in the context clone.
 9. Run `node "$SLEEKADD_CLI" plan check`. Fix every problem, for example a loop or an unknown id.
-10. Move each complete task to ready: `node "$SLEEKADD_CLI" task set-state <id> --state ready --by <name>`. A refusal names what is missing; fix it or leave the task planned.
+10. Move each complete task to ready: `node "$SLEEKADD_CLI" task set-state <id> --state ready --by <name>`. A refusal names what is missing; fix it or leave the task planned. A task that waits for another task stays planned: `manager next --promote` moves it to ready when its dependencies are done.
 11. Run `node "$SLEEKADD_CLI" board build`, then `context sync --message "plan: <goal>"`.
 
 ## Outputs

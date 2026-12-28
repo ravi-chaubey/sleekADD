@@ -27,11 +27,13 @@ argument-hint: "<task id>"
 3. Start **fresh** judges in parallel, in one message: the three reviewers and each compliance agent. Give each one only the plan, the task, the diff, the code and the proof. Never give the developer's reasoning or another judge's findings.
 4. Each finding has: file, line, failure case, severity (low, medium, high) and evidence. "No findings" is a valid result. A compliance agent flags risks and checklist gaps with the rule; it never says the product "is compliant".
 5. The reviewers check that the proof in the pull request matches the change, and that `docs/okf/` changed when the design changed.
-6. Start `final-judge` with all findings and the test results. It confirms or rejects each finding and decides pass or fail. **One proven bug counts**, whatever the other judges say. A high-severity confirmed finding, a compliance finding included, means fail.
-7. Record each QA result for the task commit: `node "$SLEEKADD_CLI" qa record <id> --case <case> --result passed|failed --by <who> --commit <hash>`. An automated case uses the gate evidence. A manual case needs a person's name.
-8. **Pass:** if the task is high risk, ask its approver with AskUserQuestion and run `node "$SLEEKADD_CLI" task approve <id> --kind highRisk --by <name>`. For a compliance sign-off use `--kind compliance`. Then `task set-state <id> --state done --by <name>`.
-9. **Fail:** run `task set-state <id> --state building --by <name>` and give the confirmed findings to the developer. Count the round. After three failed rounds, ask a person: fix again, change the plan, or block. To block, run `task set-state <id> --state blocked --by <name> --reason <why> --unblock-by <name>`.
-10. Run `node "$SLEEKADD_CLI" board build`, then `context sync --message "verify: <id> <pass|fail>"`.
+6. Start `final-judge` with all findings and the test results. It confirms or rejects each finding and decides pass or fail. **One proven bug counts**, whatever the other judges say. A high-severity confirmed finding means fail. For a high compliance finding, the named person decides: fix it (fail), or sign off with a compliance approval.
+7. Record the high-severity compliance findings that the final judge confirmed, 0 when none: `node "$SLEEKADD_CLI" task set-state <id> --state verifying --by <name> --compliance-high <n>`. While the count is above 0, the task cannot be done until the named person decides and `node "$SLEEKADD_CLI" task approve <id> --kind compliance --by <name>` is recorded. The CLI refuses done without it.
+8. Record each QA result for the task commit: `node "$SLEEKADD_CLI" qa record <id> --case <case> --result passed|failed --by <who> --commit <hash>`. An automated case uses the gate evidence. A manual case needs a person's name.
+9. **Pass:** if the task is high risk, ask its approver with AskUserQuestion and run `node "$SLEEKADD_CLI" task approve <id> --kind highRisk --by <name>`. For a high compliance finding, ask the named person and use `--kind compliance`.
+10. **Merge:** ask the person with AskUserQuestion: "Merge the pull request <url> now?" Options: "I merged it (recommended)", "Not yet". sleekADD never merges. The task becomes done only after QA passes and the person confirms: then run `node "$SLEEKADD_CLI" task set-state <id> --state done --by <name>`. After "Not yet", leave the task in verifying.
+11. **Fail:** run `node "$SLEEKADD_CLI" task set-state <id> --state building --by <name>` and give the confirmed findings to the developer. Count the round. After three failed rounds, ask a person: fix again, change the plan, or block. To block, run `node "$SLEEKADD_CLI" task set-state <id> --state blocked --by <name> --reason <why> --unblock-by <name>`.
+12. Run `node "$SLEEKADD_CLI" board build`, then `context sync --message "verify: <id> <pass|fail>"`. Under a manager, the manager runs `manager next` again: a done task can make planned tasks ready, and a dependent task starts from a base that holds its dependencies.
 
 ## Outputs
 
@@ -39,7 +41,7 @@ argument-hint: "<task id>"
 
 ## Who decides
 
-- Judges give findings; the final judge decides pass or fail. A named person approves high-risk and compliance work and decides after three failed rounds. Judges never change files.
+- Judges give findings; the final judge decides pass or fail. A named person approves high-risk and compliance work, merges the pull request and decides after three failed rounds. Judges never change files. sleekADD never merges.
 
 ## Next command
 

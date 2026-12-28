@@ -312,6 +312,10 @@ export function setTaskState(task, state, { by, reason, unblockBy, now, config, 
     const prev = task.blocked && task.blocked.from;
     if (state !== prev) refuse(`blocked -> ${state} is not allowed: a blocked task goes back to its previous state ${prev}`);
     next.blocked = null;
+  } else if (from === 'verifying' && state === 'verifying') {
+    // The review recorded its compliance findings: the state stays, the count changes.
+    if (complianceHigh === undefined) refuse('verifying -> verifying is allowed only to record --compliance-high <n>');
+    entry.reason = `high compliance findings: ${complianceHigh}`;
   } else {
     if (!Object.hasOwn(NEXT, from) || !NEXT[from].includes(state)) refuse(`${from} -> ${state} is not allowed`);
     if (from === 'done') {

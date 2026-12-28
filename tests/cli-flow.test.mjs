@@ -61,6 +61,13 @@ test('building records the branch and a running entry; verifying records commit 
   assert.match(readFileSync(join(dir, 'BOARD.md'), 'utf8'), /task\/t1 \| https:\/\/github\.com\/o\/r\/pull\/1 \|/);
 
   ok(w.repo, 'qa', 'record', 't1', '--case', 'q1', '--result', 'passed', '--by', 'Asha', '--context', dir);
+  // The review found one high compliance finding: done waits for the named person.
+  ok(w.repo, 'task', 'set-state', 't1', '--state', 'verifying', '--by', 'manager', '--compliance-high', '1', '--context', dir);
+  const refused = cli(w.repo, 'task', 'set-state', 't1', '--state', 'done', '--by', 'Ben', '--context', dir);
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /compliance approval/);
+  assert.match(readFileSync(join(dir, 'BOARD.md'), 'utf8'), /needs a compliance approval/);
+  ok(w.repo, 'task', 'approve', 't1', '--kind', 'compliance', '--by', 'Dana', '--context', dir);
   ok(w.repo, 'task', 'set-state', 't1', '--state', 'done', '--by', 'Ben', '--context', dir);
   assert.deepEqual(managerOf(dir, 'web').running, []);
   t = taskOf(dir, 't1');
