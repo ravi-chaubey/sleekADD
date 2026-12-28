@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  loadPlan, checkPlan, isReady, isHighRisk, setTaskState, approve, saveTask,
+  loadPlan, checkPlan, isReady, isHighRisk, setTaskState, approve, saveTask, setTaskRefs,
 } from '../scripts/lib/plan.mjs';
 import { tmpContext, writeJson, writeText, makeTask, planOf, config, T0 } from './helpers.mjs';
 
@@ -287,7 +287,7 @@ test('done is refused for a task without a commit or without QA cases', () => {
 
 test('done works when every QA case passed for the current commit', () => {
   const t = makeTask({ state: 'verifying', commit: 'abc1234', qa: passedQa('abc1234') });
-  const d = setTaskState(t, 'done', { by: 'Ben', now: NOW, config: config() });
+  const d = setTaskState(t, 'done', { by: 'Ben', now: NOW, config: config(), mergedBy: 'Ben' });
   assert.equal(d.state, 'done');
 });
 
@@ -297,7 +297,7 @@ test('done is refused for a high-risk task without a highRisk approval', () => {
   const viaArea = makeTask({ state: 'verifying', commit: 'abc1234', qa: passedQa('abc1234'), files: ['src/auth/x.js'] });
   assert.throws(() => setTaskState(viaArea, 'done', { by: 'Ben', now: NOW, config: config() }), /highRisk approval/);
   const ok = approve(t, 'highRisk', 'Ben', NOW);
-  assert.equal(setTaskState(ok, 'done', { by: 'Ben', now: NOW, config: config() }).state, 'done');
+  assert.equal(setTaskState(ok, 'done', { by: 'Ben', now: NOW, config: config(), mergedBy: 'Ben' }).state, 'done');
 });
 
 test('done checks gate evidence for automated cases when evidenceFor is given', () => {
@@ -306,7 +306,7 @@ test('done checks gate evidence for automated cases when evidenceFor is given', 
   const t = makeTask({ state: 'verifying', commit: 'abc1234', qa });
   assert.throws(() => setTaskState(t, 'done', { by: 'R', now: NOW, evidenceFor: () => null }), /gate evidence/);
   assert.throws(() => setTaskState(t, 'done', { by: 'R', now: NOW, evidenceFor: () => ({ commit: 'abc1234', passed: false }) }), /gate evidence/);
-  const d = setTaskState(t, 'done', { by: 'R', now: NOW, evidenceFor: (c) => ({ commit: c, passed: true, clean: true }) });
+  const d = setTaskState(t, 'done', { by: 'R', now: NOW, mergedBy: 'Ben', evidenceFor: (c) => ({ commit: c, passed: true, clean: true }) });
   assert.equal(d.state, 'done');
 });
 
@@ -361,4 +361,109 @@ test('contract state reads acceptedBy as the map that contract files use', async
   assert.equal(contractState(c), 'agreed');
   c.acceptedBy.ios.version = 1;
   assert.equal(contractState(c), 'proposed');
+});
+
+// ---------- compliance findings and task refs (live test fixes) ----------
+
+test('verifying records the open high compliance findings; done waits for a compliance approval', () => {
+  const t = makeTask({ state: 'building', commit: 'abc1234', qa: passedQa('abc1234') });
+  const v = setTaskState(t, 'verifying', { by: 'manager', now: NOW, complianceHigh: 2 });
+  assert.equal(v.complianceFindings, 2);
+  assert.throws(() => setTaskState(v, 'done', { by: 'Ben', now: NOW, config: config() }), /compliance approval/);
+  const ok = approve(v, 'compliance', 'Dana', NOW);
+  assert.equal(setTaskState(ok, 'done', { by: 'Ben', now: NOW, config: config(), mergedBy: 'Ben' }).state, 'done');
+  const none = setTaskState(t, 'verifying', { by: 'manager', now: NOW, complianceHigh: 0 });
+  assert.equal(none.complianceFindings, 0);
+  assert.equal(setTaskState(none, 'done', { by: 'Ben', now: NOW, config: config(), mergedBy: 'Ben' }).state, 'done');
+});
+
+test('compliance findings must be a whole number and go only with verifying', () => {
+  const t = makeTask({ state: 'building' });
+  assert.throws(() => setTaskState(t, 'verifying', { by: 'm', now: NOW, complianceHigh: -1 }), /whole number/);
+  assert.throws(() => setTaskState(t, 'verifying', { by: 'm', now: NOW, complianceHigh: 'two' }), /whole number/);
+  assert.throws(() => setTaskState(makeTask({ state: 'planned' }), 'ready', { by: 'm', now: NOW, complianceHigh: 1 }), /verifying/);
+  const kept = setTaskState({ ...t, complianceFindings: 1 }, 'verifying', { by: 'm', now: NOW });
+  assert.equal(kept.complianceFindings, 1, 'a later round keeps the count until it is given again');
+});
+
+test('setTaskRefs records branch, commit and pull request, and checks each', () => {
+  const t = setTaskRefs(makeTask(), { branch: 'task/t1', commit: 'ABC1234', pr: 'https://github.com/o/r/pull/7' });
+  assert.deepEqual([t.branch, t.commit, t.pr], ['task/t1', 'abc1234', 'https://github.com/o/r/pull/7']);
+  assert.equal(setTaskRefs(t, {}).branch, 'task/t1', 'nothing given changes nothing');
+  assert.throws(() => setTaskRefs(t, { branch: 'main' }), /branch/);
+  assert.throws(() => setTaskRefs(t, { commit: 'nothex' }), /commit/);
+  assert.throws(() => setTaskRefs(t, { pr: 'http://example.com/pull/1' }), /https/);
+  assert.throws(() => setTaskRefs(t, { pr: 'javascript:alert(1)' }), /https/);
+  assert.throws(() => setTaskRefs(t, { pr: 'https://exa mple.com/x' }), /https/);
+});
+
+test('a task in verifying can record its compliance findings without a new state', () => {
+  const v = makeTask({ state: 'verifying' });
+  const r = setTaskState(v, 'verifying', { by: 'manager', now: NOW, complianceHigh: 1 });
+  assert.equal(r.state, 'verifying');
+  assert.equal(r.complianceFindings, 1);
+  assert.match(r.history.at(-1).reason, /high compliance findings: 1/);
+  assert.throws(() => setTaskState(v, 'verifying', { by: 'manager', now: NOW }), /compliance-high/);
+});
+
+// ---------- merge confirmation and compliance re-review (review and live test fixes) ----------
+
+const verified = (over = {}) => makeTask({ state: 'verifying', commit: 'abc1234', qa: passedQa('abc1234'), ...over });
+
+test('done needs the name of the person who confirmed the merge, and records it', () => {
+  assert.throws(() => setTaskState(verified(), 'done', { by: 'Ben', now: NOW, config: config() }), /--merged-by/);
+  assert.throws(() => setTaskState(verified(), 'done', { by: 'Ben', now: NOW, config: config(), mergedBy: '  ' }), /--merged-by/);
+  const d = setTaskState(verified(), 'done', { by: 'manager', now: NOW, config: config(), mergedBy: ' Asha ' });
+  assert.deepEqual(d.merge, { by: 'Asha', at: NOW });
+  const reopened = setTaskState(d, 'building', { by: 'Ben', now: NOW, reason: 'bug found' });
+  assert.equal(reopened.merge, null, 'a reopened task needs a new merge');
+});
+
+test('a compliance approval records the task commit and the open findings', () => {
+  const v = verified({ complianceFindings: 1, complianceCommit: 'abc1234' });
+  const a = approve(v, 'compliance', 'Dana', NOW);
+  assert.deepEqual(a.approvals.at(-1), { kind: 'compliance', by: 'Dana', at: NOW, commit: 'abc1234', findings: 1 });
+  assert.deepEqual(approve(v, 'design', 'Ben', NOW).approvals.at(-1), { kind: 'design', by: 'Ben', at: NOW });
+});
+
+test('a compliance approval of round 1 does not cover a finding of round 3', () => {
+  // Round 1: one finding at c1, signed off.
+  let t = makeTask({ state: 'building', commit: 'c1c1c1c', qa: passedQa('c1c1c1c') });
+  t = setTaskState(t, 'verifying', { by: 'm', now: NOW, complianceHigh: 1 });
+  t = approve(t, 'compliance', 'Dana', NOW);
+  // Round 3: a new commit and a new finding.
+  t = setTaskState(t, 'building', { by: 'm', now: NOW });
+  t = { ...setTaskRefs(t, { commit: 'c3c3c3c' }), qa: passedQa('c3c3c3c') };
+  t = setTaskState(t, 'verifying', { by: 'm', now: NOW, complianceHigh: 1 });
+  assert.throws(() => setTaskState(t, 'done', { by: 'Ben', now: NOW, config: config(), mergedBy: 'Ben' }), /compliance approval/);
+  t = approve(t, 'compliance', 'Dana', NOW);
+  assert.equal(setTaskState(t, 'done', { by: 'Ben', now: NOW, config: config(), mergedBy: 'Ben' }).state, 'done');
+});
+
+test('an approval for fewer findings does not cover more findings at the same commit', () => {
+  let t = setTaskState(verified(), 'verifying', { by: 'm', now: NOW, complianceHigh: 1 });
+  t = approve(t, 'compliance', 'Dana', NOW);
+  t = setTaskState(t, 'verifying', { by: 'm', now: NOW, complianceHigh: 2 });
+  assert.throws(() => setTaskState(t, 'done', { by: 'Ben', now: NOW, config: config(), mergedBy: 'Ben' }), /compliance approval/);
+});
+
+test('the compliance count goes down only after a new commit or an approval for the current commit', () => {
+  const t = setTaskState(verified(), 'verifying', { by: 'm', now: NOW, complianceHigh: 2 });
+  assert.equal(t.complianceCommit, 'abc1234');
+  assert.throws(() => setTaskState(t, 'verifying', { by: 'm', now: NOW, complianceHigh: 0 }), /re-review|new commit/);
+  assert.equal(setTaskState(t, 'verifying', { by: 'm', now: NOW, complianceHigh: 3 }).complianceFindings, 3, 'more is always allowed');
+  const newCommit = setTaskRefs(t, { commit: 'def5678' });
+  assert.equal(setTaskState(newCommit, 'verifying', { by: 'm', now: NOW, complianceHigh: 0 }).complianceFindings, 0);
+  const signed = approve(t, 'compliance', 'Dana', NOW);
+  assert.equal(setTaskState(signed, 'verifying', { by: 'm', now: NOW, complianceHigh: 0 }).complianceFindings, 0);
+  // Through a fail round at the same commit, the rule still holds.
+  const back = setTaskState(t, 'building', { by: 'm', now: NOW });
+  assert.throws(() => setTaskState(back, 'verifying', { by: 'm', now: NOW, complianceHigh: 0 }), /re-review|new commit/);
+});
+
+test('an approval for fewer findings does not let a higher count be lowered at the same commit', () => {
+  let v = setTaskState(verified(), 'verifying', { by: 'manager', now: NOW, complianceHigh: 2 });
+  v = approve(v, 'compliance', 'Dana', NOW);
+  v = setTaskState(v, 'verifying', { by: 'manager', now: NOW, complianceHigh: 5 });
+  assert.throws(() => setTaskState(v, 'verifying', { by: 'x', now: NOW, complianceHigh: 0 }), /re-review|compliance approval/);
 });

@@ -23,15 +23,24 @@ Commands: run sleekADD commands as `node "$SLEEKADD_CLI" <command>` (the plugin 
 - Change files.
 - Pass a task with a confirmed high-severity finding.
 
+## Pass rule
+
+- **Fail** when any confirmed finding breaks a done criterion of the task.
+- **Fail** when any confirmed finding is high severity, a compliance finding too.
+- **Pass with notes** when every confirmed finding is low severity and breaks no done criterion. List each note.
+- **Pass** when no finding is confirmed.
+- A confirmed medium-severity finding that breaks no done criterion: fail, unless the plan says it can wait. Then
+  pass with notes and name the plan line.
+
 ## Judging rules
 
 - Check each finding against the code. Mark it confirmed or not confirmed, with evidence.
 - One proven bug counts, whatever other judges say.
-- A high-severity confirmed finding, including a compliance finding, means fail.
 - Fail when the gate evidence is missing, belongs to another commit, or came from an unclean tree.
 - Fail when the docs or the proof do not match the change.
 - After three failed rounds, say that a person must decide.
-- Give the decision first: pass or fail. Then the confirmed findings, each with file and line.
+- Give the decision first: pass, pass with notes, or fail. Then the confirmed findings, each with file, line,
+  severity and the done criterion it breaks (or "none").
 
 ## Docs first
 

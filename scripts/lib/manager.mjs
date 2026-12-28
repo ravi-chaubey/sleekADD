@@ -6,7 +6,7 @@ import { SleekError } from './errors.mjs';
 import { isSafeBranch } from './config.mjs';
 import { git, remoteUrl } from './git.mjs';
 import { COMMIT } from './qa.mjs';
-import { isSafeId, isReady, normPath, filled, toIso, RISKS } from './plan.mjs';
+import { isSafeId, isReady, normPath, filled, toIso, listFiles, RISKS } from './plan.mjs';
 
 export const DEFAULT_HEARTBEAT_MINUTES = 30;
 export const DEFAULT_LIMIT = 3;
@@ -122,16 +122,20 @@ export function releaseManager(contextDir, team, session) {
   return save(contextDir, { ...s, session: null, person: null, heartbeatAt: null });
 }
 
-/** Record a task that a developer sub-session now builds. */
-export function recordRunning(contextDir, team, session, entry = {}, now) {
-  const s = holderState(contextDir, team, session);
-  const { task, branch, base, baseCommit } = entry;
+function checkEntry({ task, branch, base, baseCommit }) {
   const p = [];
   if (!isSafeId(task)) p.push(`task id ${JSON.stringify(task)} must be lower case letters, digits and dashes`);
   if (!isSafeBranch(branch)) p.push(`branch ${JSON.stringify(branch)} must be a plain task branch name (not main or master)`);
   if (typeof base !== 'string' || !isSafeBase(base)) p.push(`base ${JSON.stringify(base)} must be a plain branch name`);
   if (typeof baseCommit !== 'string' || !COMMIT.test(baseCommit)) p.push(`baseCommit ${JSON.stringify(baseCommit)} must be a git commit hash`);
   if (p.length) refuse(`Cannot record the running task:\n- ${p.join('\n- ')}`);
+}
+
+/** Record a task that a developer sub-session now builds. */
+export function recordRunning(contextDir, team, session, entry = {}, now) {
+  const s = holderState(contextDir, team, session);
+  checkEntry(entry);
+  const { task, branch, base, baseCommit } = entry;
   if (s.running.some((r) => r.task === task)) refuse(`task ${task} is already running`);
   return save(contextDir, { ...s, running: [...s.running, { task, branch, base, baseCommit: baseCommit.toLowerCase(), startedAt: toIso(now) }] });
 }
@@ -141,6 +145,55 @@ export function finishRunning(contextDir, team, session, task) {
   const s = holderState(contextDir, team, session);
   if (!s.running.some((r) => r.task === task)) refuse(`task ${task} is not running`);
   return save(contextDir, { ...s, running: s.running.filter((r) => r.task !== task) });
+}
+
+/**
+ * Keep the running list in step with a task state change (task set-state building). No holder check: the person
+ * or agent that moves the task may not be the manager session. Returns null when the team has no manager file.
+ * A task that runs already keeps its start time; its branch and base are updated.
+ */
+export function trackRunning(contextDir, team, entry = {}, now) {
+  checkEntry(entry);
+  const s = loadManager(contextDir, team);
+  if (!s) return null;
+  const { task, branch, base, baseCommit } = entry;
+  const old = s.running.find((r) => r.task === task);
+  const row = { task, branch, base, baseCommit: baseCommit.toLowerCase(), startedAt: old ? old.startedAt : toIso(now) };
+  const running = old ? s.running.map((r) => (r.task === task ? row : r)) : [...s.running, row];
+  return save(contextDir, { ...s, running });
+}
+
+/** Remove a task from the running list after done or blocked. Null when the team has no manager file. */
+export function untrackRunning(contextDir, team, task) {
+  const s = loadManager(contextDir, team);
+  if (!s) return null;
+  if (!s.running.some((r) => r.task === task)) return s;
+  return save(contextDir, { ...s, running: s.running.filter((r) => r.task !== task) });
+}
+
+/** The running entries of every team that has a manager file. */
+export function allRunning(contextDir) {
+  return listFiles(join(contextDir, 'manager'), '.json')
+    .map((f) => f.slice(0, -5)).filter(isSafeId)
+    .flatMap((team) => loadManager(contextDir, team).running);
+}
+
+/**
+ * Planned tasks that can move to ready now (dependencies done, contracts agreed, nothing missing),
+ * and the planned tasks that cannot, with what they miss. Returns { promote: [ids], notReady: [{ id, reason }] }.
+ */
+export function promotable(plan, config, { team } = {}) {
+  const tasks = (Array.isArray(plan.tasks) ? plan.tasks : []).filter((t) => t && typeof t === 'object')
+    .filter((t) => t.state === 'planned' && (!team || t.team === team))
+    .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  const promote = [];
+  const notReady = [];
+  for (const t of tasks) {
+    const r = isReady(t, plan, config);
+    if (r.ready) promote.push(t.id);
+    else notReady.push({ id: t.id, reason: `planned, not ready: ${r.missing.join('; ')}` });
+  }
+  return { promote, notReady };
 }
 
 /** True when two path lists share a path or a folder, compared by whole path segments. */

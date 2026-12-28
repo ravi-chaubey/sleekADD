@@ -85,6 +85,14 @@ test('session-start prints the summary and exits 0 when the remote cannot be rea
   assert.match(r.out, /API team next step/);
 });
 
+test('session-start with no local clone says the command that makes one', () => {
+  const w = world(ROOT, { config: makeConfig() });
+  const r = runHook('session-start', { cwd: w.repo }, { SLEEKADD_HOME: join(w.t, 'empty-home') });
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /node "\$SLEEKADD_CLI" context summary/);
+  assert.doesNotMatch(r.out, /context init/);
+});
+
 test('session-start exits 0 with a broken config', () => {
   const w = world(ROOT, { withConfig: false });
   write(w.repo, '.sleekadd/config.json', '{');
@@ -240,7 +248,7 @@ test('stop reminds only when the branch has work with no handoff, and never bloc
   let r = runHook('stop', { hook_event_name: 'Stop', cwd: w.repo }, env);
   assert.equal(r.code, 0);
   const msg = JSON.parse(r.out);
-  assert.equal(msg.systemMessage, 'sleekADD: feature/login has work with no handoff. Run /sleekadd:handoff when you stop.');
+  assert.equal(msg.systemMessage, `sleekADD: feature/login has work with no handoff: commit ${w.commit.slice(0, 7)}. Run /sleekadd:handoff when you stop.`);
   assert.equal(msg.decision, undefined, 'never blocks');
 
   // A handoff names the commit: no reminder.
@@ -257,7 +265,11 @@ test('stop reminds only when the branch has work with no handoff, and never bloc
   g(w.repo, 'commit', '-q', '-m', 'more');
   r = runHook('stop', { cwd: w.repo }, env);
   assert.equal(r.code, 0);
-  assert.match(JSON.parse(r.out).systemMessage, /feature\/login has work with no handoff/);
+  const newer = g(w.repo, 'rev-parse', 'HEAD');
+  const text = JSON.parse(r.out).systemMessage;
+  assert.match(text, /feature\/login has work with no handoff/);
+  assert.ok(text.includes(newer.slice(0, 7)), 'names the new commit');
+  assert.ok(!text.includes(w.commit.slice(0, 7)), 'does not name the commit that the newest handoff covers');
 });
 
 test('stop is quiet on main, on a branch with no new commits, and without a config', () => {

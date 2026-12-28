@@ -44,7 +44,7 @@ async function main() {
   const config = loadConfig(root);
   const dir = contextDirFor(config, root);
   if (!existsSync(join(dir, '.git'))) {
-    process.stdout.write('sleekADD: there is no local copy of the context branch yet. Run `sleekadd context init` to get it.\n');
+    process.stdout.write('sleekADD: there is no local copy of the context branch yet. Run `node "$SLEEKADD_CLI" context summary` to get it and read the summary.\n');
     return;
   }
   // A quick update. When the remote cannot be reached, the summary uses the local copy.

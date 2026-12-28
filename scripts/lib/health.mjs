@@ -1,7 +1,7 @@
 // Health check (spec section 20). It reports pass, warn or fail for each check and changes nothing.
 // Each failure names the command that fixes it.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { AGENTS, CONFIG_PATH, loadConfig } from './config.mjs';
 import { contextRemoteUrl } from './context.mjs';
@@ -64,7 +64,9 @@ function agentsCheck(repoRoot) {
   if (missing.length) {
     return item('agents', 'warn', `No agent file for: ${missing.join(', ')}`, 'Run /sleekadd:setup or `sleekadd scaffold write`');
   }
-  return item('agents', 'pass', `${AGENTS.length} agent files exist in .claude/agents/`);
+  const count = readdirSync(join(repoRoot, '.claude', 'agents'), { withFileTypes: true })
+    .filter((e) => e.isFile() && e.name.endsWith('.md')).length;
+  return item('agents', 'pass', `${count} agent files exist in .claude/agents/`);
 }
 
 function hooksCheck(pluginRoot) {

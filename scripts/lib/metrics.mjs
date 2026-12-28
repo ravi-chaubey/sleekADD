@@ -21,6 +21,13 @@ function median(values) {
   return v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2;
 }
 
+/** A median time in hours as a metric: minutes when it is under one hour, hours otherwise. */
+function duration(hours, count, word) {
+  const m = median(hours);
+  const [value, unit] = m < 1 ? [Math.round(m * 60), 'minutes'] : [round1(m), 'hours'];
+  return { value, unit, count, text: `${value} ${unit} (median of ${plural(count, word)})` };
+}
+
 function none() {
   return { value: null, unit: null, count: 0, text: NOT_ENOUGH };
 }
@@ -54,10 +61,7 @@ export function doraMetrics(tasks, releases, now) {
     .sort((a, b) => time(a.at) - time(b.at) || String(a.id).localeCompare(String(b.id)));
 
   const lt = leadTimes(tasks);
-  const leadTime = lt.length ? (() => {
-    const value = round1(median(lt));
-    return { value, unit: 'hours', count: lt.length, text: `${value} hours (median of ${plural(lt.length, 'task')})` };
-  })() : none();
+  const leadTime = lt.length ? duration(lt, lt.length, 'task') : none();
 
   let deployFrequency = none();
   let changeFailureRate = none();
@@ -73,10 +77,7 @@ export function doraMetrics(tasks, releases, now) {
   }
 
   const tr = restoreTimes(rel);
-  const timeToRestore = tr.length ? (() => {
-    const value = round1(median(tr));
-    return { value, unit: 'hours', count: tr.length, text: `${value} hours (median of ${plural(tr.length, 'restore')})` };
-  })() : none();
+  const timeToRestore = tr.length ? duration(tr, tr.length, 'restore') : none();
 
   return { leadTime, deployFrequency, changeFailureRate, timeToRestore };
 }

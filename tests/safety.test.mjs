@@ -133,3 +133,8 @@ test('scanText still finds a JWT at the start of a line and after a space', () =
   assert.ok(scanText(`a\n${JWT}`).some((x) => x.kind === 'JWT' && x.line === 2));
   assert.deepEqual(scanText(`x-${JWT}`).filter((x) => x.kind === 'JWT'), [], 'not inside a longer word');
 });
+
+test('checkFiles allows shared gate evidence at evidence/<commit>.json', () => {
+  const evidence = { version: 1, commit: 'a'.repeat(40), passed: true, steps: [{ name: 'test', outputTail: 'ok 1 - add' }] };
+  assert.equal(checkFiles([{ path: `evidence/${'a'.repeat(40)}.json`, content: JSON.stringify(evidence) }]), true);
+});

@@ -28,17 +28,25 @@ Commands: run sleekADD commands as `node "$SLEEKADD_CLI" <command>` (the plugin 
 
 1. Load the state from the context branch. Claim the team first: `sleekadd manager claim`.
 2. Break down any work that is not ready. The planner does this and a person confirms.
-3. Pick ready tasks whose dependencies are done and whose files do not overlap: `sleekadd manager next`.
-   Run independent tasks in parallel. A task that needs another team's API waits only for the agreed contract.
+3. Promote planned tasks whose dependencies are done, then pick ready tasks whose files do not overlap:
+   `sleekadd manager next --promote --by manager`. Run independent tasks in parallel.
+   A task that needs another team's API waits only for the agreed contract.
 4. Start one developer sub-agent per task, each in its own git worktree, with a brief from `sleekadd brief build <task>`.
-   Pass the exact base branch and commit. Run at most the configured number at once (default three).
-5. When one finishes, check its report with `sleekadd report check`, then run `sleekadd gate run`.
-   Then start the test runner, fresh reviewer judges and the final judge. Record QA results with `sleekadd qa record`.
-6. Send confirmed findings back to a developer. After three failed rounds, set the task to blocked with `sleekadd task set-state`.
-7. Save the state and evidence, refresh the board with `sleekadd board build`, then push it with `sleekadd context sync --message "<what changed>"`.
-8. Continue. Stop only when no task can move, a cost limit is reached, or the person says stop.
+   Pass the exact base branch and commit. A dependent task starts from a base that holds its dependencies.
+   Run at most the configured number at once (default three).
+5. When one finishes, check its report with `sleekadd report check`. Set the task to verifying with its pull request
+   commit. The test runner runs the real tests with `sleekadd gate run` on that commit. Read its evidence with
+   `sleekadd gate show --commit <commit>`. Do not run the gate yourself.
+   Then start fresh reviewer judges and the final judge. Record QA results with `sleekadd qa record`.
+6. Send confirmed findings back to a developer: `sleekadd task set-state <task> --state building --branch <task branch>`.
+   After three failed rounds, set the task to blocked with `sleekadd task set-state`.
+7. After a pass, ask the person to merge the pull request. sleekADD never merges. The task is done only after
+   QA passes and the person confirms the merge: `sleekadd task set-state <task> --state done --merged-by <name>`.
+8. Save the state and evidence, refresh the board with `sleekadd board build`, then push it with `sleekadd context sync --message "<what changed>"`.
+9. Continue. Stop only when no task can move, a cost limit is reached, or the person says stop.
 
-A person must decide on: design approval, a high-risk change, a release, and a task after three failed rounds.
+A person must decide on: design approval, a high-risk change, a high compliance finding, a merge, a release,
+and a task after three failed rounds.
 Record the question on the board and continue with other ready tasks.
 
 ## Ask people

@@ -184,3 +184,11 @@ test('cli-path warns when SLEEKADD_CLI is not set or the file is missing', () =>
     else process.env.SLEEKADD_CLI = saved;
   }
 });
+
+test('the agents check counts every agent file, compliance agents included', () => {
+  const { dir, plugin } = goodFixture();
+  writeText(dir, '.claude/agents/compliance-gdpr.md', '---\nname: compliance-gdpr\ndescription: GDPR\n---\nBody\n');
+  const c = byCheck(health(dir, { pluginRoot: plugin }), 'agents');
+  assert.equal(c.status, 'pass');
+  assert.match(c.detail, /^13 agent files exist in \.claude\/agents\//);
+});

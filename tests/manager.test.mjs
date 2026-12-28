@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import {
   claimManager, heartbeat, releaseManager, loadManager, recordRunning, finishRunning, nextTasks, reconcile, pathsOverlap,
+  trackRunning, untrackRunning, promotable,
 } from '../scripts/lib/manager.mjs';
 import { tmpContext, makeTask, planOf, config } from './helpers.mjs';
 
@@ -242,4 +243,50 @@ test('paths with .. segments are resolved before the overlap check', async () =>
   const { normPath } = await import('../scripts/lib/plan.mjs');
   assert.equal(normPath('src/../lib/x'), 'lib/x/');
   assert.equal(normPath('./a/./b/'), 'a/b/');
+});
+
+// ---------- running records from task states, promotion, all teams (live test fixes) ----------
+
+test('trackRunning adds or updates a running entry without a holder check; no manager file means no record', () => {
+  const dir = tmpContext();
+  assert.equal(trackRunning(dir, 'web', { task: 't1', branch: 'task/t1', base: 'develop', baseCommit: C1 }, T(1)), null);
+  claim(dir, 's1', T(0));
+  trackRunning(dir, 'web', { task: 't1', branch: 'task/t1', base: 'develop', baseCommit: C1 }, T(1));
+  trackRunning(dir, 'web', { task: 't1', branch: 'task/t1-b', base: 'main', baseCommit: C1.toUpperCase() }, T(5));
+  assert.deepEqual(loadManager(dir, 'web').running,
+    [{ task: 't1', branch: 'task/t1-b', base: 'main', baseCommit: C1, startedAt: T(1) }]);
+  releaseManager(dir, 'web', 's1');
+  trackRunning(dir, 'web', { task: 't2', branch: 'task/t2', base: 'develop', baseCommit: C1 }, T(6));
+  assert.equal(loadManager(dir, 'web').running.length, 2, 'a released team still keeps its running list');
+  assert.throws(() => trackRunning(dir, 'web', { task: 't3', branch: 'main', base: 'develop', baseCommit: C1 }), /branch/);
+  untrackRunning(dir, 'web', 't1');
+  untrackRunning(dir, 'web', 'ghost');
+  assert.deepEqual(loadManager(dir, 'web').running.map((r) => r.task), ['t2']);
+  assert.equal(untrackRunning(dir, 'ios', 't1'), null);
+});
+
+test('promotable lists planned tasks that pass isReady, and names what the others miss', () => {
+  const plan = planOf([
+    makeTask({ id: 'dep', state: 'done' }),
+    makeTask({ id: 'a', dependsOn: ['dep'] }),
+    makeTask({ id: 'b', dependsOn: ['c'] }),
+    makeTask({ id: 'c', state: 'building' }),
+    makeTask({ id: 'd', team: 'api', owner: '' }),
+    makeTask({ id: 'e', state: 'ready' }),
+  ]);
+  const r = promotable(plan, config());
+  assert.deepEqual(r.promote, ['a']);
+  assert.deepEqual(r.notReady.map((x) => x.id), ['b', 'd']);
+  assert.match(r.notReady[0].reason, /dependency c is not done/);
+  assert.match(r.notReady[1].reason, /owner is missing/);
+  assert.deepEqual(promotable(plan, config(), { team: 'api' }).promote, []);
+  assert.deepEqual(promotable(plan, config(), { team: 'api' }).notReady.map((x) => x.id), ['d']);
+});
+
+test('without a team filter, tasks of every team are chosen within one limit and no overlap', () => {
+  const plan = planOf([ready('a'), ready('b', { team: 'api', files: ['server/b/'] }), ready('c', { team: 'api', files: ['src/a/x.js'] })]);
+  const r = nextTasks(plan, [], 5, config());
+  assert.deepEqual(r.tasks, ['a', 'b']);
+  assert.match(r.skipped.find((s) => s.id === 'c').reason, /overlap/);
+  assert.deepEqual(nextTasks(plan, [], 1, config()).tasks, ['a']);
 });

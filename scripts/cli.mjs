@@ -26,7 +26,8 @@ export function parseArgs(argv) {
 const STRING_FLAGS = new Set(['repo', 'team', 'task', 'by', 'state', 'reason', 'base-url', 'port', 'file', 'message',
   'session', 'person', 'from', 'kind', 'case', 'result', 'evidence', 'date', 'limit', 'name', 'out', 'commit', 'branch',
   'context', 'unblock-by', 'title', 'rule', 'what', 'why', 'where', 'how', 'impact', 'area', 'id', 'version', 'notes',
-  'at', 'plugin-root', 'answers', 'only', 'overwrite', 'base', 'base-commit']);
+  'at', 'plugin-root', 'answers', 'only', 'overwrite', 'base', 'base-commit', 'pr',
+  'compliance-high', 'merged-by']);
 
 export function helpText() {
   const lines = ['sleekadd: agent-driven development framework', '', 'Commands:'];
@@ -35,14 +36,33 @@ export function helpText() {
   return lines.join('\n');
 }
 
+/** The command name at the start of the positional arguments, or null. */
+function commandName(positional) {
+  const two = positional.slice(0, 2).join(' ');
+  return COMMANDS[two] ? two : COMMANDS[positional[0]] ? positional[0] : null;
+}
+
+/** One command's help line and, when known, its flags. */
+export function commandHelp(name) {
+  const c = COMMANDS[name];
+  const lines = [`sleekadd ${name}: ${c.help}`];
+  if (c.flags) lines.push(`Usage: sleekadd ${name} ${c.flags}`);
+  lines.push('Common flags: --repo <path> (default: current folder). Run `sleekadd help` for every command.');
+  return lines.join('\n');
+}
+
 export async function main(argv = process.argv.slice(2)) {
   const { positional, flags } = parseArgs(argv);
+  const asked = positional[0] === 'help' ? commandName(positional.slice(1)) : flags.help ? commandName(positional) : null;
+  if (asked) {
+    process.stdout.write(commandHelp(asked) + '\n');
+    return 0;
+  }
   if (positional.length === 0 || positional[0] === 'help' || flags.help) {
     process.stdout.write(helpText() + '\n');
     return 0;
   }
-  const two = positional.slice(0, 2).join(' ');
-  const name = COMMANDS[two] ? two : COMMANDS[positional[0]] ? positional[0] : null;
+  const name = commandName(positional);
   if (!name) {
     process.stderr.write(`Unknown command: ${positional.join(' ')}\n`);
     process.stdout.write(helpText() + '\n');

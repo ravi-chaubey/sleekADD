@@ -81,8 +81,14 @@ test('task approve and qa record work through the CLI', () => {
   r = cli('task', 'set-state', 't1', '--state', 'verifying', '--by', 'Asha', '--context', dir);
   assert.equal(r.status, 0, r.stderr);
   r = cli('task', 'set-state', 't1', '--state', 'done', '--by', 'Ben', '--context', dir);
+  assert.equal(r.status, 1, 'done needs the merge confirmation');
+  assert.match(r.stderr, /--merged-by/);
+  assert.match(board(dir), /Waiting merge: t1/);
+  r = cli('task', 'set-state', 't1', '--state', 'done', '--by', 'Ben', '--merged-by', 'Asha', '--context', dir);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(task(dir, 't1').state, 'done');
+  assert.equal(task(dir, 't1').merge.by, 'Asha');
+  assert.match(board(dir), /\| t1 \| Login page \| done \|.*\| Asha \|/);
   assert.match(board(dir), /\| t1 \| Login page \| done \|/);
 });
 
@@ -119,7 +125,7 @@ test('release record, metrics, board build and board html work through the CLI',
   assert.ok(existsSync(join(dir, 'BOARD.md')));
   r = cli('metrics', '--context', dir);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /Lead time: not enough data yet/);
+  assert.match(r.stdout, /Lead time \(task start to done\): not enough data yet/);
   assert.match(r.stdout, /Change failure rate: 0%/);
   r = cli('metrics', '--context', dir, '--json');
   assert.equal(JSON.parse(r.stdout).changeFailureRate.value, 0);

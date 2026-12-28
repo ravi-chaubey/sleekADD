@@ -60,8 +60,8 @@ function readEvidenceFile(repoRoot, path) {
 }
 
 /** Problems with the evidence for one commit. */
-function evidenceProblems(repoRoot, evidence, commit) {
-  const ev = evidence === 'gate' ? readEvidence(repoRoot, commit) : readEvidenceFile(repoRoot, evidence);
+function evidenceProblems(repoRoot, evidence, commit, contextDir) {
+  const ev = evidence === 'gate' ? readEvidence(repoRoot, commit, { contextDir }) : readEvidenceFile(repoRoot, evidence);
   if (!ev || typeof ev !== 'object') {
     return [evidence === 'gate'
       ? `No gate evidence for commit ${commit.slice(0, 12)}. Run \`sleekadd gate run\` on that commit first.`
@@ -78,8 +78,8 @@ function evidenceProblems(repoRoot, evidence, commit) {
 }
 
 /** Gate evidence as a few lines for the Evidence section. */
-function evidenceText(repoRoot, evidence, commit) {
-  const ev = evidence === 'gate' ? readEvidence(repoRoot, commit) : readEvidenceFile(repoRoot, evidence);
+function evidenceText(repoRoot, evidence, commit, contextDir) {
+  const ev = evidence === 'gate' ? readEvidence(repoRoot, commit, { contextDir }) : readEvidenceFile(repoRoot, evidence);
   if (!ev || !Array.isArray(ev.steps)) return safeBlock(evidence);
   const steps = ev.steps.map((s) => `- ${oneLine(s.name, 40)}: ${oneLine(s.status, 40)}`).join('\n');
   return `Gate evidence for commit ${commit.slice(0, 12)}: ${ev.passed ? 'passed' : 'not passed'}, `
@@ -155,16 +155,16 @@ export function saveHandoff(input, config, repoRoot, { contextDir, now } = {}) {
         if (!isPushed(repoRoot, resolved, remote)) {
           problems.push(`commit ${resolved.slice(0, 12)} is not pushed to ${remote}. Push it, then save the handoff.`);
         }
-        if (filled(input.evidence)) problems.push(...evidenceProblems(repoRoot, input.evidence.trim(), resolved));
+        if (filled(input.evidence)) problems.push(...evidenceProblems(repoRoot, input.evidence.trim(), resolved, contextDir));
       }
     }
     if (problems.length) {
       throw new SleekError(`Handoff refused:\n- ${problems.join('\n- ')}\nFix these, or save it with status "incomplete".`,
         { code: 'HANDOFF_REFUSED', details: problems });
     }
-    evidenceSection = evidenceText(repoRoot, input.evidence.trim(), resolved);
+    evidenceSection = evidenceText(repoRoot, input.evidence.trim(), resolved, contextDir);
   } else if (resolved && filled(input.evidence)) {
-    evidenceSection = evidenceText(repoRoot, input.evidence.trim(), resolved);
+    evidenceSection = evidenceText(repoRoot, input.evidence.trim(), resolved, contextDir);
   }
 
   const date = toIso(now);

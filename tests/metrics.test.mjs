@@ -58,3 +58,13 @@ test('recordRelease checks and writes releases/<id>.json', () => {
   assert.throws(() => recordRelease(dir, { id: 'r3', result: 'ok', by: 'Ben', at: 'yesterday' }), /time/);
   assert.deepEqual(loadReleases(tmpContext()), []);
 });
+
+test('lead time and time to restore under one hour show minutes', () => {
+  const tasks = [makeTask({ id: 'a', state: 'done', history: [h('building', '2026-01-01T00:00:00Z'), h('done', '2026-01-01T00:25:00Z')] })];
+  const releases = [{ id: 'r1', at: '2026-01-10T00:00:00Z', result: 'failed' }, { id: 'r2', at: '2026-01-10T00:40:00Z', result: 'ok' }];
+  const m = doraMetrics(tasks, releases, NOW);
+  assert.deepEqual(m.leadTime, { value: 25, unit: 'minutes', count: 1, text: '25 minutes (median of 1 task)' });
+  assert.deepEqual(m.timeToRestore, { value: 40, unit: 'minutes', count: 1, text: '40 minutes (median of 1 restore)' });
+  const one = [makeTask({ id: 'b', state: 'done', history: [h('building', '2026-01-01T00:00:00Z'), h('done', '2026-01-01T01:00:00Z')] })];
+  assert.equal(doraMetrics(one, [], NOW).leadTime.text, '1 hours (median of 1 task)');
+});
