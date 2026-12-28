@@ -132,7 +132,8 @@ Setup writes the project's agents to `.claude/agents/` from templates, so each t
 | `deployer` | Prepare and trigger the approved pipeline step | Deploy without a recorded approval; hold deploy keys |
 
 **Models:** one editable table in `.sleekadd/config.json` sets the model and effort for each agent. It uses
-aliases (`opus`, `sonnet`, `haiku`), not fixed versions, so it stays valid when models change.
+aliases (`opus`, `sonnet`, `haiku`, `fable`, `inherit`), not fixed versions, so it stays valid when models change.
+Effort is one of `low`, `medium`, `high`, `max`.
 
 | Agent | Default model | Default effort |
 |---|---|---|
@@ -159,7 +160,10 @@ One proven bug counts, whatever other judges say. After three fix rounds, a pers
 .sleekadd/run.md             how to run the app locally: web, Android emulator, iOS simulator
 .sleekadd/setup.md           setup summary and the checklist of tools to connect
 .claude/agents/              the project's agents
+.claude/skills/              project skills that setup wrote (only when needed)
 .claude/settings.json        registers the plugin for the team
+CLAUDE.md                    short pointer to .sleekadd/rules.md (setup adds a few lines; it never replaces the file)
+formatter and linter configs only when the project had none and the person said yes
 .github/pull_request_template.md   the proof section (section 10)
 docs/okf/                    architecture as an Open Knowledge Format bundle
 ```
@@ -174,7 +178,7 @@ requirements.md                    what, for whom, limits
 plan/goal.md                       the goal
 plan/milestones/<id>.json          one file per milestone
 plan/tasks/<id>.json               one file per task, with its QA cases
-design/                            design system notes and UI drafts
+design/                            design system notes and UI drafts as Markdown (images go in the PR or a design tool)
 decisions/<date>-<slug>.md         one file per decision (ADR)
 manager/<team>.json                which manager session is active, and its running tasks
 teams/<team>/status.md             current state
@@ -349,7 +353,9 @@ so nobody updates the board by hand.
 3. Tasks by state, team and owner
 4. QA plan and results
 5. Latest handoffs and decisions
-6. The time and commit of the last update
+6. Lessons: approved and waiting
+7. Speed: the four DORA metrics (section 25)
+8. The time and commit of the last update
 
 **Two forms, same data**
 
@@ -402,21 +408,36 @@ person confirms the takeover. A new manager checks real branches and commits bef
 - `.sleekadd/config.json` is valid
 - the models table names only known agents, and each agent file exists
 - the context branch exists on the remote
+- the plugin hooks file is valid, and `.claude/settings.json` registers the plugin
 - git user name and email are set
 - `.sleekadd/rules.md` and `.sleekadd/run.md` exist
 
 It changes nothing. Each failure names the command that fixes it.
 
-## 21. Engineering rules
+## 21. Engineering practices
 
-`.sleekadd/rules.md` is the one rules file for the team and its agents. It covers tests first, SOLID, small
-functions, clear names, one code pattern, error handling, no secrets in code, formatter and linter use, and small
-reviewable pull requests. Setup suggests formatter and linter configs only when none exist, and asks first.
+SOLID is only one practice. The plugin has a **practices catalog** (`templates/practices/catalog.json`). Each
+practice has an id, a name, the projects it fits (stack, platform, architecture, team size) and a short rule.
+
+- Setup picks the practices that fit the detected project and shows them as a list with checkboxes. The person
+  keeps or removes each one.
+- `.sleekadd/rules.md` is made from the chosen practices. It is the one rules file for the team and its agents,
+  so the whole team uses one code pattern.
+- The catalog covers, where they fit: tests first (TDD), SOLID, KISS, DRY, YAGNI, clean or hexagonal
+  architecture, 12-factor apps, trunk-based development with short-lived branches, feature flags, conventional
+  commits and semantic versioning, contract tests between teams, CI caching and parallel tests, observability
+  (logs, metrics, traces), OWASP security basics, accessibility for UI, and mobile practices (offline first,
+  small builds, crash reporting).
+- Setup suggests formatter and linter configs only when none exist, and asks first.
+
+The aim is to make development and shipping much faster. sleekADD does not promise a number. It measures speed
+with the DORA metrics on the board (section 25), so each team sees its real change.
 
 ## 22. Open source and safety
 
 - A public repository has a public context branch. Setup detects this and warns before anything is written there.
-- No telemetry. No network calls except git to the configured remote.
+- No telemetry. No network calls except git to the configured remote, and an optional read-only `gh` check of
+  repository visibility during setup and health.
 - Secret detection reduces risk; it does not guarantee that no secret passes.
 - The plugin never merges to main, deploys or force-pushes.
 - Licence: Apache-2.0.
@@ -444,3 +465,17 @@ If yes, when an agent makes a mistake or learns something new about the project,
 - A lasting lesson can also become a line in `.sleekadd/rules.md` or a test, through a normal pull request.
 
 If no, `/sleekadd:learn` still turns a mistake into a test or rule for the team, without the shared lessons.
+
+## 25. Speed metrics (DORA)
+
+The board shows the four DORA metrics, made from the context branch and git, never typed by hand:
+
+| Metric | Source |
+|---|---|
+| Lead time for changes | From a task's first `building` state to `done` |
+| Deploy frequency | Release records (`sleekadd release record`) per week |
+| Change failure rate | Release records marked `failed` or rolled back, out of all releases |
+| Time to restore | From a failed release record to the next successful one |
+
+If there is not enough data, the board says "not enough data yet" and shows no number.
+
