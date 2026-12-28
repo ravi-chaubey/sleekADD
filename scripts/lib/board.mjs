@@ -2,7 +2,7 @@
 // the same files and the same `now` always give the same board.
 import { readFileSync, writeFileSync, existsSync, readdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
-import { loadPlan, checkPlan, isHighRisk, isSafeId, listFiles, STATES } from './plan.mjs';
+import { loadPlan, checkPlan, isHighRisk, isSafeId, listFiles, hasApproval, openComplianceFindings, STATES } from './plan.mjs';
 import { listLessons } from './lessons.mjs';
 import { doraMetrics, loadReleases } from './metrics.mjs';
 import { parseFrontMatter } from './frontmatter.mjs';
@@ -91,15 +91,19 @@ export function buildBoardData(contextDir, { now, commit, config } = {}) {
     })),
     failedQa: tasks.flatMap((t) => cases(t)
       .filter((q) => q.result === 'failed').map((q) => ({ task: t.id, case: q.id, owner: t.owner || null, commit: short(q.commit) }))),
-    waitingApprovals: tasks.filter((t) => t.state === 'verifying' && isHighRisk(t, config)
-      && !(Array.isArray(t.approvals) ? t.approvals : []).some((a) => a && a.kind === 'highRisk' && a.by))
-      .map((t) => ({ task: t.id, title: String(t.title ?? ''), kind: 'highRisk', approver })),
+    waitingApprovals: [
+      ...tasks.filter((t) => t.state === 'verifying' && isHighRisk(t, config) && !hasApproval(t, 'highRisk'))
+        .map((t) => ({ task: t.id, title: String(t.title ?? ''), kind: 'highRisk', approver })),
+      ...tasks.filter((t) => t.state === 'verifying' && openComplianceFindings(t) > 0 && !hasApproval(t, 'compliance'))
+        .map((t) => ({ task: t.id, title: String(t.title ?? ''), kind: 'compliance', approver: null })),
+    ],
   };
 
   const byState = Object.fromEntries(STATES.map((s) => [s, tasks.filter((t) => t.state === s).map((t) => t.id)]));
   const list = tasks.map((t) => ({
     id: t.id, title: String(t.title ?? ''), state: t.state ?? null, team: t.team || null, owner: t.owner || null,
     risk: t.risk || null, milestone: t.milestone || null,
+    branch: typeof t.branch === 'string' && t.branch ? t.branch : null, pr: typeof t.pr === 'string' && t.pr ? t.pr : null,
   }));
 
   const qa = tasks.flatMap((t) => cases(t).map((q) => ({
@@ -144,7 +148,8 @@ function attentionLines(n) {
     ...n.planProblems.map((p) => ['Plan problem', p]),
     ...n.blocked.map((b) => ['Blocked', `${b.task} ${b.title} (owner ${b.owner || 'not set'}). Reason: ${b.reason || 'not given'}. Unblock: ${b.unblockBy || 'not named'}.`]),
     ...n.failedQa.map((f) => ['Failed QA', `${f.task} case ${f.case} (owner ${f.owner || 'not set'}, commit ${f.commit || 'none'}).`]),
-    ...n.waitingApprovals.map((w) => ['Waiting approval', `${w.task} ${w.title} needs a ${w.kind} approval from ${w.approver || 'the high-risk approver (set approvers.highRisk in config)'}.`]),
+    ...n.waitingApprovals.map((w) => ['Waiting approval', `${w.task} ${w.title} needs a ${w.kind} approval from ${w.approver
+      || (w.kind === 'compliance' ? 'a named person' : 'the high-risk approver (set approvers.highRisk in config)')}.`]),
   ];
 }
 
@@ -175,8 +180,8 @@ export function renderMarkdown(data) {
   out.push('## Progress by milestone', '', ...mdTable(['Milestone', 'Title', 'Done', 'Total', 'Progress'],
     d.progress.map((p) => [p.id || NONE, p.title, p.done, p.total, `${p.percent}%`]), 'No milestones yet.'), '');
   out.push('## Needs attention', '', ...mdList(attentionLines(d.needsAttention).map(([k, v]) => `${k}: ${md(v)}`), 'Nothing needs attention.'), '');
-  out.push('## Tasks', '', ...mdTable(['Task', 'Title', 'State', 'Team', 'Owner', 'Risk', 'Milestone'],
-    d.tasks.list.map((t) => [t.id, t.title, t.state, t.team, t.owner, t.risk, t.milestone]), 'No tasks yet.'), '');
+  out.push('## Tasks', '', ...mdTable(['Task', 'Title', 'State', 'Team', 'Owner', 'Risk', 'Milestone', 'Branch', 'PR'],
+    d.tasks.list.map((t) => [t.id, t.title, t.state, t.team, t.owner, t.risk, t.milestone, t.branch, t.pr]), 'No tasks yet.'), '');
   out.push(`By state: ${md(counts(d.tasks.byState))}.`, '', `By team: ${md(counts(d.tasks.byTeam))}.`, '',
     `By owner: ${md(counts(d.tasks.byOwner))}.`, '');
   out.push('## QA plan and results', '', ...mdTable(['Task', 'Case', 'Criterion', 'Type', 'Result', 'Ran by', 'Commit', 'Expected'],
@@ -220,9 +225,9 @@ function htmlBody(d) {
     d.progress.map((p) => [p.id || NONE, p.title, p.done, p.total, `${p.percent}%`, bar(p)]), 'No milestones yet.'));
   s.push('<h2>Needs attention</h2>', htmlList(attentionLines(d.needsAttention)
     .map(([k, v]) => `<b>${escapeHtml(k)}:</b> ${escapeHtml(v)}`), 'Nothing needs attention.', 'attention'));
-  s.push('<h2>Tasks</h2>', htmlTable(['Task', 'Title', 'State', 'Team', 'Owner', 'Risk', 'Milestone'],
+  s.push('<h2>Tasks</h2>', htmlTable(['Task', 'Title', 'State', 'Team', 'Owner', 'Risk', 'Milestone', 'Branch', 'PR'],
     d.tasks.list.map((t) => [t.id, t.title, { html: `<span class="${cls('s', t.state)}">${escapeHtml(t.state)}</span>` },
-      t.team, t.owner, t.risk, t.milestone]), 'No tasks yet.'));
+      t.team, t.owner, t.risk, t.milestone, t.branch, t.pr]), 'No tasks yet.'));
   s.push(`<div class="grid"><div class="card"><b>By state</b>${escapeHtml(counts(d.tasks.byState))}</div>`
     + `<div class="card"><b>By team</b>${escapeHtml(counts(d.tasks.byTeam))}</div>`
     + `<div class="card"><b>By owner</b>${escapeHtml(counts(d.tasks.byOwner))}</div></div>`);

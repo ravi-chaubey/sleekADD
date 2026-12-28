@@ -14,8 +14,8 @@ export function run({ args, flags, repo, out }) {
   const before = task.state;
   let reset = false;
   if (commit && commit !== task.commit) {
+    reset = (task.qa || []).some((q) => q && q.commit && q.commit !== commit && q.result && q.result !== 'not run');
     task = resetQaForCommit(task, commit, { by });
-    reset = true;
   }
   const qa = (task.qa || []).find((q) => q.id === caseId);
   const gateEvidence = qa && qa.type === 'automated' ? readGateEvidence(repo, commit) : undefined;

@@ -164,3 +164,31 @@ test('bad task data shows as plan problems on the board, not a crash', () => {
   assert.match(out, /files must be a list/);
   assert.match(out, /unknown state/);
 });
+
+test('the task table shows branch and pull request, escaped', () => {
+  const dir = tmpContext();
+  writeJson(dir, 'plan/tasks/t1.json', makeTask({ state: 'verifying', branch: 'task/t1_x', pr: 'https://github.com/o/r/pull/7' }));
+  const data = buildBoardData(dir, { now: NOW });
+  assert.equal(data.tasks.list[0].branch, 'task/t1_x');
+  assert.equal(data.tasks.list[0].pr, 'https://github.com/o/r/pull/7');
+  const md = renderMarkdown(data);
+  assert.match(md, /\| Branch \| PR \|/);
+  assert.ok(md.includes('task/t1\\_x'), 'Markdown escapes the branch');
+  assert.ok(md.includes('https://github.com/o/r/pull/7'));
+  const html = renderHtml(data);
+  assert.match(html, /<th>Branch<\/th><th>PR<\/th>/);
+  writeJson(dir, 'plan/tasks/t1.json', makeTask({ state: 'verifying', branch: 'task/<b>', pr: 'https://x.example/"><script>' }));
+  const bad = renderHtml(buildBoardData(dir, { now: NOW }));
+  assert.doesNotMatch(bad, /<script>|task\/<b>/);
+  assert.ok(bad.includes('task/&lt;b&gt;') && bad.includes('&quot;&gt;&lt;script&gt;'));
+});
+
+test('a task with open high compliance findings waits for a compliance approval', () => {
+  const dir = tmpContext();
+  writeJson(dir, 'plan/tasks/t1.json', makeTask({ state: 'verifying', complianceFindings: 1 }));
+  writeJson(dir, 'plan/tasks/t2.json', makeTask({ id: 't2', state: 'verifying', complianceFindings: 1,
+    approvals: [{ kind: 'compliance', by: 'Dana', at: NOW }] }));
+  const data = buildBoardData(dir, { now: NOW, config: config() });
+  assert.deepEqual(data.needsAttention.waitingApprovals, [{ task: 't1', title: 'Login page', kind: 'compliance', approver: null }]);
+  assert.match(renderMarkdown(data), /needs a compliance approval from a named person/);
+});

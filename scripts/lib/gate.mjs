@@ -153,3 +153,25 @@ export function readEvidence(repoRoot, commit) {
     return null;
   }
 }
+
+/** The evidence as short lines for a person: one per step, then the result. */
+export function evidenceLines(evidence, file) {
+  const lines = (Array.isArray(evidence.steps) ? evidence.steps : []).map((s) => {
+    const extra = s.status === 'passed' || s.status === 'failed'
+      ? ` (exit ${s.exitCode ?? 'none'}, ${s.durationMs} ms${s.timedOut ? ', timed out' : ''})` : '';
+    return `${s.name}: ${s.status}${extra}`;
+  });
+  if (!evidence.clean) lines.push('Note: the working tree is not clean. This evidence cannot complete a handoff.');
+  lines.push(`Gate ${evidence.passed ? 'passed' : 'failed'} for ${String(evidence.commit).slice(0, 12)}. Evidence: ${file}`);
+  return lines;
+}
+
+/** The evidence file path for one commit (it may not exist). Null outside a git repository. */
+export function evidencePath(repoRoot, commit) {
+  try {
+    const commonDir = execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    return join(evidenceDir(repoRoot, commonDir), `${commit}.json`);
+  } catch {
+    return null;
+  }
+}

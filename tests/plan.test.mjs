@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  loadPlan, checkPlan, isReady, isHighRisk, setTaskState, approve, saveTask,
+  loadPlan, checkPlan, isReady, isHighRisk, setTaskState, approve, saveTask, setTaskRefs,
 } from '../scripts/lib/plan.mjs';
 import { tmpContext, writeJson, writeText, makeTask, planOf, config, T0 } from './helpers.mjs';
 
@@ -361,4 +361,38 @@ test('contract state reads acceptedBy as the map that contract files use', async
   assert.equal(contractState(c), 'agreed');
   c.acceptedBy.ios.version = 1;
   assert.equal(contractState(c), 'proposed');
+});
+
+// ---------- compliance findings and task refs (live test fixes) ----------
+
+test('verifying records the open high compliance findings; done waits for a compliance approval', () => {
+  const t = makeTask({ state: 'building', commit: 'abc1234', qa: passedQa('abc1234') });
+  const v = setTaskState(t, 'verifying', { by: 'manager', now: NOW, complianceHigh: 2 });
+  assert.equal(v.complianceFindings, 2);
+  assert.throws(() => setTaskState(v, 'done', { by: 'Ben', now: NOW, config: config() }), /compliance approval/);
+  const ok = approve(v, 'compliance', 'Dana', NOW);
+  assert.equal(setTaskState(ok, 'done', { by: 'Ben', now: NOW, config: config() }).state, 'done');
+  const none = setTaskState(t, 'verifying', { by: 'manager', now: NOW, complianceHigh: 0 });
+  assert.equal(none.complianceFindings, 0);
+  assert.equal(setTaskState(none, 'done', { by: 'Ben', now: NOW, config: config() }).state, 'done');
+});
+
+test('compliance findings must be a whole number and go only with verifying', () => {
+  const t = makeTask({ state: 'building' });
+  assert.throws(() => setTaskState(t, 'verifying', { by: 'm', now: NOW, complianceHigh: -1 }), /whole number/);
+  assert.throws(() => setTaskState(t, 'verifying', { by: 'm', now: NOW, complianceHigh: 'two' }), /whole number/);
+  assert.throws(() => setTaskState(makeTask({ state: 'planned' }), 'ready', { by: 'm', now: NOW, complianceHigh: 1 }), /verifying/);
+  const kept = setTaskState({ ...t, complianceFindings: 1 }, 'verifying', { by: 'm', now: NOW });
+  assert.equal(kept.complianceFindings, 1, 'a later round keeps the count until it is given again');
+});
+
+test('setTaskRefs records branch, commit and pull request, and checks each', () => {
+  const t = setTaskRefs(makeTask(), { branch: 'task/t1', commit: 'ABC1234', pr: 'https://github.com/o/r/pull/7' });
+  assert.deepEqual([t.branch, t.commit, t.pr], ['task/t1', 'abc1234', 'https://github.com/o/r/pull/7']);
+  assert.equal(setTaskRefs(t, {}).branch, 'task/t1', 'nothing given changes nothing');
+  assert.throws(() => setTaskRefs(t, { branch: 'main' }), /branch/);
+  assert.throws(() => setTaskRefs(t, { commit: 'nothex' }), /commit/);
+  assert.throws(() => setTaskRefs(t, { pr: 'http://example.com/pull/1' }), /https/);
+  assert.throws(() => setTaskRefs(t, { pr: 'javascript:alert(1)' }), /https/);
+  assert.throws(() => setTaskRefs(t, { pr: 'https://exa mple.com/x' }), /https/);
 });

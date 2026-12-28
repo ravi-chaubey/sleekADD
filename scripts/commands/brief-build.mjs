@@ -1,10 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SleekError } from '../lib/errors.mjs';
-import { findTask } from '../lib/plan.mjs';
+import { findTask, contractState } from '../lib/plan.mjs';
 import { buildBrief, RULES_FILE } from '../lib/brief.mjs';
-import { currentBranch, gitOut } from '../lib/git.mjs';
+import { currentBranch, git, gitOut } from '../lib/git.mjs';
 import { DEFAULT_BUDGET } from '../lib/config.mjs';
+import { COMMIT } from '../lib/qa.mjs';
 import { contextFrom, arg, maybe, configOrNull } from './_common.mjs';
 
 /** The base branch and its exact commit: from the flags, or from the repo's current branch. */
@@ -20,13 +21,43 @@ function baseOf(flags, repo) {
   return { base, commit };
 }
 
+/** True when commit is already in the base commit, false when not, null when git cannot tell (unknown commit). */
+function inBase(repo, commit, baseCommit) {
+  if (typeof commit !== 'string' || !COMMIT.test(commit)) return null;
+  const r = git(['merge-base', '--is-ancestor', commit, baseCommit], { cwd: repo, allowFail: true });
+  return r.code === 0 ? true : r.code === 1 ? false : null;
+}
+
+/** Each task dependency with its branch, commit and whether that commit is in the base; each contract with its state. */
+function dependenciesOf(task, plan, repo, baseCommit) {
+  const byId = new Map(plan.tasks.map((t) => [t.id, t]));
+  const dependencies = [];
+  const contracts = [];
+  for (const d of Array.isArray(task.dependsOn) ? task.dependsOn : []) {
+    if (typeof d !== 'string') continue;
+    if (d.startsWith('contract:')) {
+      const name = d.slice('contract:'.length);
+      const c = Object.hasOwn(plan.contracts, name) ? plan.contracts[name] : null;
+      contracts.push({ name, state: c ? contractState(c) : 'unknown' });
+      continue;
+    }
+    const t = byId.get(d) || {};
+    dependencies.push({ id: d, branch: t.branch || null, commit: t.commit || null, inBase: inBase(repo, t.commit, baseCommit) });
+  }
+  return { dependencies, contracts };
+}
+
 export function run({ args, flags, repo, out }) {
   const dir = contextFrom(flags, repo);
   const config = configOrNull(repo);
-  const { task } = findTask(dir, arg(args, 'a task id'));
+  const { plan, task } = findTask(dir, arg(args, 'a task id'));
   const { base, commit } = baseOf(flags, repo);
   const rulesFile = join(repo, RULES_FILE);
   const rulesText = existsSync(rulesFile) ? readFileSync(rulesFile, 'utf8') : '';
-  out(buildBrief(task, { rulesText, budget: config ? config.budget : DEFAULT_BUDGET, base, baseCommit: commit }));
+  const branch = maybe(flags, 'branch') ?? (typeof task.branch === 'string' && task.branch ? task.branch : undefined);
+  out(buildBrief(task, {
+    rulesText, budget: config ? config.budget : DEFAULT_BUDGET, base, baseCommit: commit, branch,
+    ...dependenciesOf(task, plan, repo, commit),
+  }));
   return 0;
 }

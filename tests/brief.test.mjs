@@ -18,7 +18,7 @@ test('a brief holds the task, criteria, QA, files, base commit, docs index, rule
   for (const part of [
     't1', 'Login page', 'A person can log in with email and password',
     'd1', 'A person can log in', 'q1', 'Open /login and sign in', 'The home page shows',
-    'src/login/', 'src/auth/session.js', 'develop', C1, 'docs/okf/index.md', 'Tests first.',
+    'src/login/', 'src/auth/session.js', 'develop', C1, 'docs/okf/index.md', 'Tests first.', '.sleekadd/rules.md',
     'What:', 'Why:', 'Where:', 'How:', 'Impact:', 'result:', 'branch:', 'commit:', 'evidence:', '1500',
   ]) assert.ok(text.includes(part), `brief should hold ${part}`);
   assert.ok(text.includes(BRIEF_NOTICE));
@@ -63,4 +63,38 @@ test('task text cannot add headings to the brief', () => {
 
 test('the same input gives the same brief', () => {
   assert.equal(buildBrief(makeTask(), opts()), buildBrief(makeTask(), opts()));
+});
+
+test('a brief gives the rules path and at most the first 800 characters of the rules', () => {
+  const rulesText = `${'A'.repeat(790)}BBBBBBBBBBCCCCC tail rule\n`;
+  const text = buildBrief(makeTask(), opts({ rulesText }));
+  assert.ok(text.includes('A'.repeat(790)));
+  assert.ok(!text.includes('CCCCC'), 'text after 800 characters is not in the brief');
+  assert.match(text, /Read the full rules in \.sleekadd\/rules\.md/);
+});
+
+test('a brief names the task branch and the dependencies, and says to merge one that is not in the base', () => {
+  const C2 = 'c'.repeat(40);
+  const text = buildBrief(makeTask({ dependsOn: ['t0', 'tx', 'contract:auth-api'] }), opts({
+    branch: 'task/t1',
+    dependencies: [
+      { id: 't0', branch: 'task/t0', commit: C1, inBase: true },
+      { id: 'tx', branch: 'task/tx', commit: C2, inBase: false },
+    ],
+    contracts: [{ name: 'auth-api', state: 'agreed' }],
+  }));
+  assert.match(text, /## Dependencies/);
+  assert.match(text, /Work on branch task\/t1/);
+  assert.match(text, new RegExp(`t0: branch task/t0, commit ${C1}: already in your base`));
+  assert.ok(text.includes(`Merge task/tx (${C2}) into your branch before you start, or wait until its pull request is merged.`));
+  assert.match(text, /contract auth-api \(agreed\).*sleekadd stub serve auth-api/);
+  assert.match(buildBrief(makeTask(), opts()), /## Dependencies\n\n- None\./);
+});
+
+test('dependencies are kept when the brief is cut', () => {
+  const files = Array.from({ length: 200 }, (_, i) => `src/area-${i}/file-${i}.js`);
+  const text = buildBrief(makeTask(), opts({ files, budget: { briefChars: 2200, reportChars: 1500 },
+    dependencies: [{ id: 'tx', branch: 'task/tx', commit: C1, inBase: false }] }));
+  assert.ok(text.length <= 2200, `length ${text.length}`);
+  assert.match(text, /Merge task\/tx/);
 });
