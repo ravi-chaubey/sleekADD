@@ -1,11 +1,12 @@
 // Helpers shared by the plan, QA, board, lesson and release commands. Not a command itself.
-import { existsSync, statSync, readFileSync } from 'node:fs';
-import { join, resolve, isAbsolute } from 'node:path';
+import { existsSync, statSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { join, resolve, isAbsolute, dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { SleekError } from '../lib/errors.mjs';
 import { loadConfig, CONFIG_PATH } from '../lib/config.mjs';
 import { writeBoard } from '../lib/board.mjs';
 import { COMMIT } from '../lib/qa.mjs';
+import { checkFiles, checkTeamWrite } from '../lib/safety.mjs';
 
 /** The context folder from --context. A later task makes the context clone the default. */
 export function contextFrom(flags) {
@@ -75,4 +76,15 @@ export function readGateEvidence(repo, commit) {
 /** Make BOARD.md again after a change. Returns its path. */
 export function rebuildBoard(contextDir, config) {
   return writeBoard(contextDir, { now: new Date(), commit: contextCommit(contextDir), config });
+}
+
+/** Write files into a plain context folder (no git), after the same checks as a save. */
+export function writePlain(contextDir, files, team) {
+  checkFiles(files);
+  if (team !== undefined) checkTeamWrite(files, team);
+  for (const f of files) {
+    const target = join(contextDir, f.path);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, f.content);
+  }
 }

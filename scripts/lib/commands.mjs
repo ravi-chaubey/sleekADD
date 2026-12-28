@@ -18,4 +18,7 @@ export const COMMANDS = {
   'context path': { help: 'Print the folder of the local context clone', load: load('context-path') },
   'gate run': { help: 'Run typecheck, lint, test, build and save evidence', load: load('gate-run') },
   'proof mask': { help: 'Mask secrets and personal data in a log (--file or stdin)', load: load('proof-mask') },
+  'handoff save': { help: 'Check and save a handoff (--file <json>), then make status.md again', load: load('handoff-save') },
+  'context summary': { help: 'Print the short context summary for a team (--team)', load: load('context-summary') },
+  'status build': { help: "Make index.md, BOARD.md and each team's status.md again", load: load('status-build') },
 };
