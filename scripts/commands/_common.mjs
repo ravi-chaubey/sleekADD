@@ -71,10 +71,15 @@ export function shareChange(flags, repo, message) {
     return { shared: true, commit: r.commit };
   } catch (e) {
     if (!(e instanceof SleekError)) throw e;
-    const warning = `Warning: the change is saved in the local context clone but not shared (${oneLine(e.message)}). `
-      + `Run \`node "$SLEEKADD_CLI" context sync --message "${message}"\` when the remote can be reached.`;
+    const conflict = e.code === 'CONTEXT_CONFLICT';
+    const warning = conflict
+      ? `Warning: the change is saved in the local context clone but not shared, because another session changed the `
+        + `same file (${oneLine(e.message)}). Resolve the conflict in the context clone, then run `
+        + `\`node "$SLEEKADD_CLI" context sync --message "${message}"\`.`
+      : `Warning: the change is saved in the local context clone but not shared (${oneLine(e.message)}). `
+        + `Run \`node "$SLEEKADD_CLI" context sync --message "${message}"\` when the remote can be reached.`;
     warn(warning);
-    return { shared: false, warning };
+    return { shared: false, warning, code: e.code };
   }
 }
 

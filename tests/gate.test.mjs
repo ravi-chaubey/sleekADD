@@ -204,3 +204,12 @@ test('evidence from a linked worktree goes to the main git common dir', async ()
   assert.deepEqual(readEvidence(wt, evidence.commit), evidence);
   assert.deepEqual(readEvidence(dir, evidence.commit), evidence);
 });
+
+test('the shared evidence copy drops local folder names', async () => {
+  const { evidenceCopy } = await import('../scripts/lib/gate.mjs');
+  const ev = { commit: 'a'.repeat(40), passed: true, steps: [{ name: 'test', outputTail: 'at /home/asha/app/src/x.js:3\nat /work/app/y.js' }] };
+  const copy = evidenceCopy(ev, { repoRoot: '/work/app', home: '/home/asha' });
+  assert.doesNotMatch(copy.content, /\/home\/asha|\/work\/app/);
+  assert.match(copy.content, /<home>|<repo>/);
+  assert.match(copy.content, /"shared": true/);
+});

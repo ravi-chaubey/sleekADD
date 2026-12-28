@@ -151,11 +151,21 @@ export function contextEvidencePath(commit) {
 }
 
 /** The file for the context branch: the same JSON (output tails are already masked), at evidence/<commit>.json. */
-export function evidenceCopy(evidence) {
+export function evidenceCopy(evidence, { repoRoot, home = process.env.HOME } = {}) {
   if (!evidence || typeof evidence.commit !== 'string' || !COMMIT.test(evidence.commit)) {
     throw new SleekError('gate evidence without a commit hash cannot be shared');
   }
-  return { path: contextEvidencePath(evidence.commit), content: JSON.stringify(evidence, null, 2) + '\n' };
+  // The copy goes to a branch that may be public: drop local folder names from the output tails.
+  const roots = [repoRoot && resolve(repoRoot), home && resolve(home)].filter((r) => r && r !== '/')
+    .sort((a, b) => b.length - a.length);
+  const clean = (text) => {
+    let t = String(text ?? '');
+    for (const r of roots) t = t.split(r).join(r === resolve(repoRoot || '/') ? '<repo>' : '<home>');
+    return t.replace(/(?:\/home|\/Users)\/[^/\s"']+/g, '<home>');
+  };
+  const steps = (evidence.steps || []).map((s) => ({ ...s, outputTail: clean(s.outputTail) }));
+  const shared = { ...evidence, steps, shared: true };
+  return { path: contextEvidencePath(evidence.commit), content: JSON.stringify(shared, null, 2) + '\n' };
 }
 
 /**

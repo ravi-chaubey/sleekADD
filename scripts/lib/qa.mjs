@@ -37,7 +37,7 @@ export function recordQa(task, caseId, result, { evidence, ranBy, commit, gateEv
       if (gateEvidence.clean === false) refuse(`the gate ran on an unclean tree for commit ${c}: commit all changes and run it again`);
     }
     by = filled(ranBy) ? ranBy.trim() : 'gate';
-    if (!ev && gateEvidence) ev = `gate evidence for commit ${c}`;
+    if (!ev && gateEvidence) ev = `gate evidence for commit ${c}${gateEvidence.shared ? ' (shared copy from the context branch)' : ''}`;
   }
   const next = structuredClone(task);
   next.commit = c;

@@ -17,7 +17,7 @@ function shareEvidence(flags, root, evidence) {
   }
   if (!dir) return null;
   try {
-    const copy = evidenceCopy(evidence);
+    const copy = evidenceCopy(evidence, { repoRoot: root });
     writePlain(dir, [copy]);
     shareChange(flags, root, `sleekadd: gate run ${evidence.commit.slice(0, 12)}`);
     return copy.path;

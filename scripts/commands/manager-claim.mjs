@@ -13,6 +13,11 @@ export function run({ flags, repo, out }) {
     takeover: flags.takeover === true, heartbeatMinutes: heartbeatMinutes(config),
   });
   const shared = shareChange(flags, repo, `sleekadd: manager claim ${team}`);
+  if (shared.code === 'CONTEXT_CONFLICT') {
+    process.stderr.write(`The claim is not made: another session changed manager/${team}.json at the same time. `
+      + `Run \`node "$SLEEKADD_CLI" context summary --team ${team}\` to see who holds the team.\n`);
+    return 1;
+  }
   if (flags.json) { out(JSON.stringify({ ...r, shared: shared.shared }, null, 2)); return 0; }
   const how = r.takeover ? `took over from session ${r.previous.session}` : 'holds the team';
   out(`Session ${r.state.session} (${r.state.person}) ${how} as the ${team} manager.`);

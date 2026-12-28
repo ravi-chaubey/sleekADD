@@ -460,3 +460,10 @@ test('the compliance count goes down only after a new commit or an approval for 
   const back = setTaskState(t, 'building', { by: 'm', now: NOW });
   assert.throws(() => setTaskState(back, 'verifying', { by: 'm', now: NOW, complianceHigh: 0 }), /re-review|new commit/);
 });
+
+test('an approval for fewer findings does not let a higher count be lowered at the same commit', () => {
+  let v = setTaskState(verified(), 'verifying', { by: 'manager', now: NOW, complianceHigh: 2 });
+  v = approve(v, 'compliance', 'Dana', NOW);
+  v = setTaskState(v, 'verifying', { by: 'manager', now: NOW, complianceHigh: 5 });
+  assert.throws(() => setTaskState(v, 'verifying', { by: 'x', now: NOW, complianceHigh: 0 }), /re-review|compliance approval/);
+});

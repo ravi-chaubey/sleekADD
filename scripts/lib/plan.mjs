@@ -315,8 +315,8 @@ function checkComplianceDrop(task, complianceHigh) {
   const open = openComplianceFindings(task);
   if (complianceHigh === undefined || complianceHigh >= open) return;
   const newCommit = filled(task.commit) && filled(task.complianceCommit) && task.commit !== task.complianceCommit;
-  const signed = list(task.approvals).some((a) => isObject(a) && a.kind === 'compliance' && filled(a.by)
-    && filled(task.commit) && a.commit === task.commit);
+  // The approval must cover every finding that is open now, not only the ones it was given for.
+  const signed = hasComplianceApproval(task);
   if (!newCommit && !signed) {
     refuse(`task ${task.id} has ${open} open high compliance finding(s) at commit ${task.commit || 'none'}. `
       + `The count can go down to ${complianceHigh} only after a re-review of a new commit (--commit <hash>), `
