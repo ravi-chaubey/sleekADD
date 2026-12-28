@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -17,7 +17,7 @@ function git(dir, ...args) {
 }
 
 function tempRepo(config) {
-  const dir = mkdtempSync(join(tmpdir(), 'sleekadd-gate-'));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'sleekadd-gate-')));
   git(dir, 'init', '-q');
   git(dir, 'config', 'user.name', 'Test');
   git(dir, 'config', 'user.email', 'test@example.invalid');
@@ -134,4 +134,73 @@ test('CLI gate run exits 0 when passed and 1 when failed', () => {
   const json = JSON.parse(r.stdout);
   assert.equal(json.evidence.passed, false);
   assert.ok(json.file.endsWith('.json'));
+});
+
+function alive(pid) {
+  try { process.kill(pid, 0); return true; } catch { return false; }
+}
+
+async function waitGone(pid, ms = 3000) {
+  const end = Date.now() + ms;
+  while (alive(pid) && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
+  return !alive(pid);
+}
+
+test('untracked files make the tree unclean even when git hides them', async () => {
+  const dir = tempRepo();
+  git(dir, 'config', 'status.showUntrackedFiles', 'no');
+  writeFileSync(join(dir, 'new.txt'), 'new\n');
+  const { evidence } = await runGate(cfg({ test: ok }), dir);
+  assert.equal(evidence.cleanBefore, false);
+  assert.equal(evidence.clean, false);
+});
+
+test('a step that changes files makes the tree unclean after the steps', async () => {
+  const dir = tempRepo();
+  const touch = `${NODE} -e "require('fs').writeFileSync('a.txt', 'changed\\n')"`;
+  const { evidence } = await runGate(cfg({ lint: touch, test: ok }), dir);
+  assert.equal(evidence.cleanBefore, true);
+  assert.equal(evidence.cleanAfter, false);
+  assert.equal(evidence.clean, false);
+});
+
+test('a clean run records clean before and after', async () => {
+  const dir = tempRepo();
+  const { evidence } = await runGate(cfg({ test: ok }), dir);
+  assert.equal(evidence.cleanBefore, true);
+  assert.equal(evidence.cleanAfter, true);
+  assert.equal(evidence.clean, true);
+});
+
+test('a background grandchild that holds the pipe does not turn exit 0 into a timeout', { skip: process.platform === 'win32' }, async () => {
+  const dir = tempRepo();
+  const pidFile = join(realpathSync(mkdtempSync(join(tmpdir(), 'sleekadd-pid-'))), 'pid');
+  const t0 = Date.now();
+  const { evidence } = await runGate(cfg({ test: `sleep 30 & echo $! > ${JSON.stringify(pidFile)}; exit 0` }), dir, { timeoutMs: 5000 });
+  const t = evidence.steps.find((s) => s.name === 'test');
+  assert.ok(Date.now() - t0 < 4000, 'step finished soon after the shell exited');
+  assert.equal(t.status, 'passed');
+  assert.equal(t.exitCode, 0);
+  assert.equal(t.timedOut, undefined);
+  assert.ok(await waitGone(Number(readFileSync(pidFile, 'utf8'))), 'grandchild was stopped');
+});
+
+test('a grandchild process is killed on timeout', { skip: process.platform === 'win32' }, async () => {
+  const dir = tempRepo();
+  const pidFile = join(realpathSync(mkdtempSync(join(tmpdir(), 'sleekadd-pid-'))), 'pid');
+  const { evidence } = await runGate(cfg({ test: `sleep 30 & echo $! > ${JSON.stringify(pidFile)}; wait` }), dir, { timeoutMs: 500 });
+  const t = evidence.steps.find((s) => s.name === 'test');
+  assert.equal(t.status, 'failed');
+  assert.equal(t.timedOut, true);
+  assert.ok(await waitGone(Number(readFileSync(pidFile, 'utf8'))), 'grandchild was killed');
+});
+
+test('evidence from a linked worktree goes to the main git common dir', async () => {
+  const dir = tempRepo();
+  const wt = join(realpathSync(mkdtempSync(join(tmpdir(), 'sleekadd-wt-'))), 'wt');
+  git(dir, 'worktree', 'add', '-q', wt);
+  const { evidence, file } = await runGate(cfg({ test: ok }), wt);
+  assert.equal(file, join(dir, '.git', 'sleekadd', 'evidence', `${evidence.commit}.json`));
+  assert.deepEqual(readEvidence(wt, evidence.commit), evidence);
+  assert.deepEqual(readEvidence(dir, evidence.commit), evidence);
 });

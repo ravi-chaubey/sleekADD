@@ -101,3 +101,62 @@ test('CLI proof mask with a missing file fails clearly', () => {
   assert.equal(r.status, 1);
   assert.match(r.stderr, /Cannot read/);
 });
+
+test('a basic auth header is masked', () => {
+  assert.equal(maskText('Authorization: Basic dXNlcjpwYXNz'), 'Authorization: Basic [masked]');
+  assert.equal(maskText('authorization=Basic dXNlcjpwYXNzd29yZA=='), 'authorization=Basic [masked]');
+});
+
+test('the password in a URL is masked', () => {
+  assert.equal(maskText('db postgres://admin:s3cret@db.local:5432/app'), 'db postgres://admin:[masked]@db.local:5432/app');
+  assert.equal(maskText('git https://bot:abc123@example.com/r.git'), 'git https://bot:[masked]@example.com/r.git');
+});
+
+test('quoted secret values are masked up to the closing quote', () => {
+  assert.equal(maskText('password="my secret pass" next=1'), 'password="[masked]" next=1');
+  assert.equal(maskText(`{"token": "a b;c,d", "x": 1}`), `{"token": "[masked]", "x": 1}`);
+  assert.equal(maskText(`secret='one two'`), `secret='[masked]'`);
+});
+
+test('more key names are masked', () => {
+  for (const k of ['session', 'cookie', 'auth', 'authorization', 'private_key', 'client_secret']) {
+    assert.equal(maskText(`${k}=abc123xyz`), `${k}=[masked]`, k);
+  }
+});
+
+test('provider API keys are masked', () => {
+  const keys = [
+    'sk-' + 'proj' + 'A'.repeat(30),
+    'sk-ant-' + 'api03-' + 'b'.repeat(40),
+    'sk_live_' + 'c'.repeat(24),
+    'rk_live_' + 'd'.repeat(24),
+    'sk_test_' + 'e'.repeat(24),
+    'AIza' + 'Sy' + 'f'.repeat(33),
+  ];
+  for (const key of keys) assert.equal(maskText(`key ${key} end`), 'key [masked] end', key);
+});
+
+test('cookie values are masked and names kept', () => {
+  assert.equal(maskText('Cookie: sid=abc123; theme=dark'), 'Cookie: sid=[masked]; theme=[masked]');
+  assert.equal(maskText('Set-Cookie: sid=xyz789; Path=/; HttpOnly'), 'Set-Cookie: sid=[masked]; Path=[masked]; HttpOnly');
+});
+
+test('more phone shapes are masked', () => {
+  assert.equal(maskText('call +1 (555) 123-4567 now'), 'call [masked] now');
+  assert.equal(maskText('call 555-123-4567 now'), 'call [masked] now');
+  assert.equal(maskText('call 98765 43210 now'), 'call [masked] now');
+  assert.equal(maskText('call +919876543210'), 'call [masked]');
+});
+
+test('numbers that are not phone numbers stay the same', () => {
+  const lines = [
+    'Wrote 1048576 bytes',
+    'pid 1234567',
+    'order id 9876543',
+    'build 20261228',
+    'GET /orders?page=2 200 1234567 bytes',
+    'host 192.168.100.200 up',
+    'v12.345.6789',
+  ];
+  for (const l of lines) assert.equal(maskText(l), l);
+});

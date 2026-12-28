@@ -12,6 +12,7 @@ export const GATE_STEPS = Object.freeze(['typecheck', 'lint', 'test', 'build']);
 const TAIL_CHARS = 2000;
 const RAW_KEEP = 16000;
 const COMMIT = /^[0-9a-f]{7,64}$/;
+const GRACE_MS = 1000;
 
 async function git(repoRoot, args) {
   try {
@@ -54,18 +55,26 @@ function runStep(name, command, repoRoot, timeoutMs) {
     }
     child.stdout.on('data', keep);
     child.stderr.on('data', keep);
-    const timer = setTimeout(() => { timedOut = true; killTree(child); }, timeoutMs);
+    let exited = false;
+    let exitCode = null;
+    let grace = null;
+    const timer = setTimeout(() => {
+      if (!exited) timedOut = true;
+      killTree(child);
+    }, timeoutMs);
     let finished = false;
     const finish = (code, extra) => {
       if (finished) return;
       finished = true;
       clearTimeout(timer);
+      clearTimeout(grace);
       if (extra) keep(extra);
+      const finalCode = exited ? exitCode : code;
       const result = {
         name,
         command,
-        status: !timedOut && code === 0 ? 'passed' : 'failed',
-        exitCode: typeof code === 'number' ? code : null,
+        status: !timedOut && finalCode === 0 ? 'passed' : 'failed',
+        exitCode: typeof finalCode === 'number' ? finalCode : null,
         durationMs: Date.now() - start,
         outputTail: maskText(raw).slice(-TAIL_CHARS),
       };
@@ -73,8 +82,20 @@ function runStep(name, command, repoRoot, timeoutMs) {
       done(result);
     };
     child.on('error', (e) => finish(null, `\n${e.message}\n`));
+    // The shell exited. Stop what it left behind, then wait a short time for the pipes to close.
+    child.on('exit', (code) => {
+      exited = true;
+      exitCode = typeof code === 'number' ? code : null;
+      clearTimeout(timer);
+      killTree(child);
+      grace = setTimeout(() => finish(exitCode), GRACE_MS);
+    });
     child.on('close', (code) => finish(code));
   });
+}
+
+async function isClean(repoRoot) {
+  return (await git(repoRoot, ['status', '--porcelain', '--untracked-files=all'])).trim() === '';
 }
 
 /**
@@ -83,7 +104,7 @@ function runStep(name, command, repoRoot, timeoutMs) {
  */
 export async function runGate(config, repoRoot, { timeoutMs = 600000 } = {}) {
   const commit = (await git(repoRoot, ['rev-parse', 'HEAD'])).trim();
-  const clean = (await git(repoRoot, ['status', '--porcelain'])).trim() === '';
+  const cleanBefore = await isClean(repoRoot);
   const commands = (config && config.commands) || {};
   const startedAt = new Date().toISOString();
   const steps = [];
@@ -100,10 +121,13 @@ export async function runGate(config, repoRoot, { timeoutMs = 600000 } = {}) {
       if (result.status !== 'passed') stopped = true;
     }
   }
+  // A step (for example lint --fix) can change files, so check the tree again.
+  const cleanAfter = await isClean(repoRoot);
+  const clean = cleanBefore && cleanAfter;
   const configured = steps.filter((s) => s.status !== 'not-configured');
   const testStep = steps.find((s) => s.name === 'test');
   const passed = testStep.status === 'passed' && configured.every((s) => s.status === 'passed');
-  const evidence = { version: 1, commit, clean, startedAt, finishedAt: new Date().toISOString(), passed, steps };
+  const evidence = { version: 1, commit, clean, cleanBefore, cleanAfter, startedAt, finishedAt: new Date().toISOString(), passed, steps };
 
   const dir = evidenceDir(repoRoot, await git(repoRoot, ['rev-parse', '--git-common-dir']));
   mkdirSync(dir, { recursive: true });
