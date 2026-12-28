@@ -122,6 +122,14 @@ export function validateConfig(cfg) {
     }
   }
   if (!Array.isArray(cfg.riskAreas)) p.push('riskAreas must be a list');
+  else {
+    const good = (a) => (typeof a === 'string' && a.trim() !== '')
+      || (isObject(a) && typeof a.name === 'string' && a.name.trim() !== ''
+        && Array.isArray(a.paths) && a.paths.length > 0 && a.paths.every((x) => typeof x === 'string' && x.trim() !== ''));
+    cfg.riskAreas.forEach((a, i) => {
+      if (!good(a)) p.push(`riskAreas[${i}] must be { "name": "<area>", "paths": ["<path>", ...] }`);
+    });
+  }
   if (!isObject(cfg.models)) {
     p.push('models must be an object');
   } else {

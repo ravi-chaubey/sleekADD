@@ -154,3 +154,11 @@ test('CLI works when run through a symlinked folder', async () => {
   assert.equal(r.status, 1);
   assert.match(r.stderr, /not valid JSON/);
 });
+
+test('riskAreas is a list of { name, paths }; a plain path still loads', () => {
+  const ok = loadConfig(repoWith(base({ riskAreas: [{ name: 'auth', paths: ['src/auth/'] }, 'src/pay/'] })));
+  assert.equal(ok.riskAreas.length, 2);
+  assert.throws(() => loadConfig(repoWith(base({ riskAreas: [{ name: 'auth', paths: 'src/auth/' }] }))), /riskAreas/);
+  assert.throws(() => loadConfig(repoWith(base({ riskAreas: [{ paths: ['src/auth/'] }] }))), /riskAreas/);
+  assert.throws(() => loadConfig(repoWith(base({ riskAreas: [42] }))), /riskAreas/);
+});
