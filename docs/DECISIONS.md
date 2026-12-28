@@ -21,6 +21,7 @@
 | 2026-12-28 | Human answers use choice prompts with fixed options | Owner |
 | 2026-12-28 | Context and token budget with caps on summaries, briefs and reports | Owner |
 | 2026-12-28 | Practices catalog: setup picks practices that fit the project; speed is measured with DORA metrics, not promised | Owner asked; metrics are the planner's |
+| 2026-12-28 | Contract first: an agreed contract and a stub API let a client team start before the real API exists | Owner |
 | 2026-12-28 | Health check command | Owner asked; planner shaped it |
 | 2026-12-28 | Declutter command: measure start-up context, archive old context files, keep history in git | Owner asked; planner shaped it |
 | 2026-12-28 | Shared lessons: optional at setup; a lesson binds all agents only after a person approves it | Owner |

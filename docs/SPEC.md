@@ -180,6 +180,7 @@ plan/milestones/<id>.json          one file per milestone
 plan/tasks/<id>.json               one file per task, with its QA cases
 design/                            design system notes and UI drafts as Markdown (images go in the PR or a design tool)
 decisions/<date>-<slug>.md         one file per decision (ADR)
+contracts/<name>.json              API contracts between teams, with example responses (section 26)
 manager/<team>.json                which manager session is active, and its running tasks
 teams/<team>/status.md             current state
 teams/<team>/handoffs/<time>-<task-id>.md
@@ -375,6 +376,8 @@ The person talks to **one primary session**, the manager. It stays live and give
 1. Load the state from the context branch.
 2. Break down any work that is not ready (section 16).
 3. Choose ready tasks whose dependencies are done and whose files do not overlap (`sleekadd manager next`).
+   Run independent tasks in parallel. A task that needs another team's API waits only for the agreed contract,
+   not for the real API (section 26).
 4. Start one developer sub-session per task, each in its own git worktree, with a brief from `sleekadd brief
    build`. Pass the exact base branch and commit. Default limit: three at once.
 5. When one finishes, check its report with `sleekadd report check`, run the gate, then start the test runner and
@@ -445,8 +448,8 @@ with the DORA metrics on the board (section 25), so each team sees its real chan
 ## 23. Versions
 
 1. **Version 1:** everything in this spec, for one or more teams in one repository.
-2. **Later:** contract acceptance between teams, several repositories per project, platform packs, audit and cost
-   reports, judge tests on code with known bugs.
+2. **Later:** several repositories per project, platform packs, audit and cost reports, judge tests on code with
+   known bugs.
 
 ## 24. Shared knowledge (lessons)
 
@@ -478,4 +481,20 @@ The board shows the four DORA metrics, made from the context branch and git, nev
 | Time to restore | From a failed release record to the next successful one |
 
 If there is not enough data, the board says "not enough data yet" and shows no number.
+
+## 26. Contract first: work in parallel
+
+Teams do not wait for each other. When a client team needs an API from a provider team:
+
+1. The provider team writes the contract first: `contracts/<name>.json` on the context branch, with each
+   endpoint's method, path, request fields, response fields and one example response.
+2. The contract is `proposed` until each team it names accepts it (`sleekadd contract accept`). Then it is `agreed`.
+3. `sleekadd stub serve <name>` starts a local stub API that returns the example responses. The client team builds
+   against the stub at once.
+4. The provider team builds the real API. `sleekadd contract test <name> --base-url <url>` checks that the real
+   API returns the status and fields in the contract. This check is a QA case of the provider's task.
+5. A task can depend on `contract:<name>`. That dependency is met when the contract is `agreed`, not when the real
+   API is done.
+
+A contract change names the affected teams and goes back to `proposed` until they accept it again.
 

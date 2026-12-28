@@ -4,7 +4,8 @@ Updated: 2026-12-28
 
 - **Done:** version 1 design with the owner; spec and brief updated to sleekADD; Apache-2.0 licence.
 - **Next:** Task 1 in `docs/briefs/v1.md`.
-- **Order:** Task 1; Tasks 2 and 3; Task 4; Task 4B; Task 4C; Task 5A; Task 5B; Task 6.
+- **Order:** Task 1; Tasks 2 and 3 in parallel; Task 4; Task 4B; Tasks 4C and 4D in parallel; Task 5A; Task 5B;
+  Task 6.
 
 ## Handoff to the build agent
 
