@@ -2,8 +2,11 @@
 
 Updated: 2026-12-28
 
-- **Done:** version 1 design with the owner; spec and brief updated to sleekADD; Apache-2.0 licence.
-- **Next:** Task 1 in `docs/briefs/v1.md`.
+- **Done:** version 1 design with the owner; spec and brief updated to sleekADD; Apache-2.0 licence (PR 1).
+  Task 1: plugin manifest, marketplace file, config loader, CLI router, CI workflow.
+- **Evidence:** `node --test` passes (17 tests); `claude plugin validate .` passes with warnings (no icon yet;
+  root `CLAUDE.md` is for this repo's builders, not plugin context).
+- **Next:** Tasks 2 and 3 in parallel.
 - **Order:** Task 1; Tasks 2 and 3 in parallel; Task 4; Task 4B; Tasks 4C and 4D in parallel; Task 5A; Task 5B;
   Task 6.
 
