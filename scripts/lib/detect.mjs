@@ -250,8 +250,8 @@ export function detect(repoRoot) {
 
 /** Host and owner/repo from a remote URL. User names, passwords and tokens are never kept. */
 export function parseRemote(url) {
-  const u = String(url || '').trim();
-  let m = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/(?:[^@/]*@)?([^/:]+)(?::\d+)?\/(.+?)(?:\.git)?\/?$/.exec(u);
+  const u = String(url || '').trim().replace(/[?#].*$/, '');
+  let m = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/(?:[^/]*@)?([^/:]+)(?::\d+)?\/(.+?)(?:\.git)?\/?$/.exec(u);
   if (!m) m = /^(?:[^@/:]+@)?([^/:]+):(?!\/)(.+?)(?:\.git)?\/?$/.exec(u);
   if (!m || /^[A-Za-z]$/.test(m[1])) return { host: null, repo: null };
   return { host: m[1].toLowerCase(), repo: m[2] };
