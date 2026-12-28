@@ -18,4 +18,13 @@ export const COMMANDS = {
   'context path': { help: 'Print the folder of the local context clone', load: load('context-path') },
   'gate run': { help: 'Run typecheck, lint, test, build and save evidence', load: load('gate-run') },
   'proof mask': { help: 'Mask secrets and personal data in a log (--file or stdin)', load: load('proof-mask') },
+  'manager claim': { help: 'Become the manager of a team: --team --session --person [--takeover]', load: load('manager-claim') },
+  'manager heartbeat': { help: 'Save the manager heartbeat: --team --session', load: load('manager-heartbeat') },
+  'manager release': { help: 'Free the team manager: --team --session', load: load('manager-release') },
+  'manager next': { help: 'Choose the next tasks to start: --team [--limit]', load: load('manager-next') },
+  'manager reconcile': { help: 'Compare running tasks with real branches: --team', load: load('manager-reconcile') },
+  'brief build': { help: 'Make a sub-agent brief for a task: <task> [--base --base-commit]', load: load('brief-build') },
+  'report check': { help: 'Check a sub-agent report (3W1H1I): --file <path>', load: load('report-check') },
+  'daily propose': { help: 'Propose the daily plan of a team: --team [--date]', load: load('daily-propose') },
+  'daily confirm': { help: 'Confirm a daily plan with a name: <path> --by', load: load('daily-confirm') },
 };
