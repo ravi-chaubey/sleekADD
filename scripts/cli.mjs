@@ -24,7 +24,7 @@ export function parseArgs(argv) {
 
 // Flags that always need a value. Other flags may stand alone (for example --json).
 const STRING_FLAGS = new Set(['repo', 'team', 'task', 'by', 'state', 'reason', 'base-url', 'port', 'file', 'message',
-  'session', 'person', 'kind', 'case', 'result', 'evidence', 'date', 'limit', 'name', 'out', 'commit', 'branch']);
+  'session', 'person', 'from', 'kind', 'case', 'result', 'evidence', 'date', 'limit', 'name', 'out', 'commit', 'branch']);
 
 export function helpText() {
   const lines = ['sleekadd: agent-driven development framework', '', 'Commands:'];
