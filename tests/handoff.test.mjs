@@ -246,3 +246,12 @@ test('CLI: handoff save without --context saves to the context branch', () => {
   assert.equal(s.status, 0, s.stderr);
   assert.match(s.stdout, /Add the password reset form/);
 });
+
+test('commit, branch or evidence given as a list is refused, never skipped', () => {
+  const w = world(ROOT);
+  writeEvidence(w.repo, w.commit);
+  refused(() => saveHandoff(input(w.commit, { commit: [w.commit.slice(0, 7)] }), cfg, w.repo, { contextDir: ctxDir(), now: NOW }),
+    /commit must be text/);
+  refused(() => saveHandoff(input(w.commit, { evidence: ['gate'] }), cfg, w.repo, { contextDir: ctxDir(), now: NOW }),
+    /evidence must be text/);
+});

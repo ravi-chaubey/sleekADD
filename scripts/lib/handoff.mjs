@@ -133,6 +133,11 @@ export function saveHandoff(input, config, repoRoot, { contextDir, now } = {}) {
   else if (!teams.some((t) => t.id === input.team)) problems.push(`Unknown team "${input.team}"`);
   if (!filled(input.author)) problems.push('author is required: the name of who writes the handoff');
   if (!HANDOFF_STATUSES.includes(input.status)) problems.push(`status must be complete or incomplete (found ${JSON.stringify(input.status)})`);
+  for (const k of ['branch', 'commit', 'evidence']) {
+    if (input[k] !== undefined && input[k] !== null && typeof input[k] !== 'string') {
+      problems.push(`${k} must be text (found ${Array.isArray(input[k]) ? 'a list' : typeof input[k]})`);
+    }
+  }
   if (problems.length) throw new SleekError(`Handoff refused:\n- ${problems.join('\n- ')}`, { code: 'HANDOFF_REFUSED', details: problems });
 
   const data = { ...input };
