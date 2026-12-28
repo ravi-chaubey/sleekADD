@@ -16,5 +16,5 @@ export const COMMAND_REFERENCE = Object.freeze([
   entry('learn', 'An agent or a person made a mistake or found something new', 'Records a lesson for all teams, or turns the mistake into a test or a rule'),
   entry('health', 'Something does not work as expected', 'Checks setup, hooks, branch, config and tools and names the fix for each failure'),
   entry('declutter', 'Sessions start slowly or context is too large', 'Finds files over budget and old context, shows a plan and removes old files only after a yes'),
-  entry('adjust', 'An agent or a skill must change', 'Asks what to change, shows the new file as a diff and writes it only after a yes'),
+  entry('adjust', 'An agent or a skill must change', 'Asks what you need to change, shows the new file as a diff and writes it only after a yes'),
 ]);

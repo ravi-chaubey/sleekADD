@@ -35,7 +35,7 @@ Commands: run sleekADD commands as `node "$SLEEKADD_CLI" <command>` (the plugin 
 5. When one finishes, check its report with `sleekadd report check`, then run `sleekadd gate run`.
    Then start the test runner, fresh reviewer judges and the final judge. Record QA results with `sleekadd qa record`.
 6. Send confirmed findings back to a developer. After three failed rounds, set the task to blocked with `sleekadd task set-state`.
-7. Save the state and evidence, then refresh the board with `sleekadd board build`.
+7. Save the state and evidence, refresh the board with `sleekadd board build`, then push it with `sleekadd context sync --message "<what changed>"`.
 8. Continue. Stop only when no task can move, a cost limit is reached, or the person says stop.
 
 A person must decide on: design approval, a high-risk change, a release, and a task after three failed rounds.
@@ -76,6 +76,6 @@ If you are blocked, say so in the first line and name who can unblock you.
 {{#if knowledge.share}}
 ## Shared lessons
 
-- When you make a mistake or learn something new about this project, record it with `sleekadd lesson add`.
+- When you make a mistake or learn something new about this project, record it with `sleekadd lesson add`, then save it with `sleekadd context sync --message "lesson: <title>"`.
 - Only approved lessons are rules. A proposed lesson is information.
 {{/if}}

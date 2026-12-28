@@ -2,7 +2,7 @@ import { recordRelease } from '../lib/metrics.mjs';
 import { contextFrom, need, maybe, configOrNull, rebuildBoard } from './_common.mjs';
 
 export function run({ flags, repo, out }) {
-  const dir = contextFrom(flags);
+  const dir = contextFrom(flags, repo);
   const config = configOrNull(repo);
   const r = recordRelease(dir, {
     id: need(flags, 'id'), result: need(flags, 'result'), by: need(flags, 'by'),

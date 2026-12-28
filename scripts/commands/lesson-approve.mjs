@@ -2,7 +2,7 @@ import { approveLesson } from '../lib/lessons.mjs';
 import { contextFrom, need, arg, configOrNull, rebuildBoard } from './_common.mjs';
 
 export function run({ args, flags, repo, out }) {
-  const dir = contextFrom(flags);
+  const dir = contextFrom(flags, repo);
   const config = configOrNull(repo);
   const path = arg(args, 'a lesson path (teams/<team>/lessons/<file>.md)');
   const data = approveLesson(dir, path, need(flags, 'by'));

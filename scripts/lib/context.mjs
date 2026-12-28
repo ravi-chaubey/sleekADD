@@ -216,6 +216,22 @@ export function initContext(config, repoRoot, { author } = {}) {
   throw new SleekError(`Could not push the context branch: ${pushed.stderr.trim() || 'unknown error'}`);
 }
 
+/**
+ * Fetch the context branch and move the local clone forward, quickly. Local commits and changes are kept.
+ * Never throws for a network problem: returns { updated: false, note } so the caller can use the local copy.
+ */
+export function refreshContext(config, dir, { timeoutMs = 5000 } = {}) {
+  const branch = branchOf(config);
+  const opts = { cwd: dir, allowFail: true, timeout: timeoutMs };
+  const fetched = git(['fetch', '-q', REMOTE, `+refs/heads/${branch}:refs/remotes/${REMOTE}/${branch}`], opts);
+  if (fetched.code !== 0) return { updated: false, note: 'sleekADD: could not update the context clone; this summary uses the local copy.' };
+  const merged = git(['merge', '-q', '--ff-only', `${REMOTE}/${branch}`], opts);
+  if (merged.code !== 0) {
+    return { updated: false, note: 'sleekADD: could not move the context clone forward (local changes); run `context sync` first.' };
+  }
+  return { updated: true };
+}
+
 function unmergedFiles(dir) {
   const out = gitOut(['diff', '--name-only', '--diff-filter=U'], { cwd: dir });
   return out ? out.split('\n') : [];
@@ -287,41 +303,25 @@ function isAncestor(dir, a, b) {
   return git(['merge-base', '--is-ancestor', a, b], { cwd: dir, allowFail: true }).code === 0;
 }
 
-/**
- * Save files to the context branch: check, fetch, rebase, write, regenerate, commit, push.
- * A rejected push is retried up to five times. Never forced.
- * Returns { commit, tries, changed }.
- */
-export function saveContext(config, repoRoot, files, message, { regenerate, author, team } = {}) {
-  checkFiles(files);
-  if (team !== undefined) checkTeamWrite(files, team);
+function checkMessage(message) {
   if (typeof message !== 'string' || !message.trim()) throw new SleekError('A save needs a commit message');
   if (message.length > MAX_MESSAGE_CHARS) {
     throw new SleekError(`The commit message is ${message.length} characters; the limit is 2,000`);
   }
   if (scanText(message).length) throw new SleekError('The commit message holds a likely secret');
+}
 
-  const branch = branchOf(config);
-  const { dir } = initContext(config, repoRoot, { author });
-  const gitEnv = { GIT_EDITOR: 'true', ...authorEnv(author) };
-  if (rebaseInProgress(dir)) git(['rebase', '--abort'], { cwd: dir, allowFail: true });
-  if (gitOut(['status', '--porcelain'], { cwd: dir })) {
-    throw new SleekError(`The context folder ${dir} has changes that are not committed. Check them, then try again.`);
-  }
-
-  fetch(dir, branch);
-  rebaseOnto(dir, branch, regenerate, gitEnv);
-  writeFiles(dir, files);
-  applyRegenerate(dir, regenerate);
-  git(['add', '-A'], { cwd: dir });
-  const changed = commitStaged(dir, message, author, false);
-
+/**
+ * Push HEAD to the context branch. A rejected push is retried up to five times after a rebase that makes the
+ * generated files again. Never forced. Returns { commit, tries }.
+ */
+function pushWithRetry(dir, branch, { regenerate, author, gitEnv }) {
   const remoteRef = `${REMOTE}/${branch}`;
   for (let tries = 1; ; tries++) {
     const pushed = git(['push', '-q', REMOTE, `HEAD:refs/heads/${branch}`], { cwd: dir, allowFail: true });
     if (pushed.code === 0) {
       fetch(dir, branch);
-      return { commit: gitOut(['rev-parse', 'HEAD'], { cwd: dir }), tries, changed };
+      return { commit: gitOut(['rev-parse', 'HEAD'], { cwd: dir }), tries };
     }
     fetch(dir, branch);
     if (isAncestor(dir, remoteRef, 'HEAD')) {
@@ -339,6 +339,140 @@ export function saveContext(config, repoRoot, files, message, { regenerate, auth
       commitStaged(dir, 'sleekadd: make generated files again', author, amend);
     }
   }
+}
+
+/**
+ * Save files to the context branch: check, fetch, rebase, write, regenerate, commit, push.
+ * A rejected push is retried up to five times. Never forced.
+ * Returns { commit, tries, changed }.
+ */
+export function saveContext(config, repoRoot, files, message, { regenerate, author, team } = {}) {
+  checkFiles(files);
+  if (team !== undefined) checkTeamWrite(files, team);
+  checkMessage(message);
+
+  const branch = branchOf(config);
+  const { dir } = initContext(config, repoRoot, { author });
+  const gitEnv = { GIT_EDITOR: 'true', ...authorEnv(author) };
+  if (rebaseInProgress(dir)) git(['rebase', '--abort'], { cwd: dir, allowFail: true });
+  if (gitOut(['status', '--porcelain'], { cwd: dir })) {
+    throw new SleekError(`The context folder ${dir} has changes that are not committed. `
+      + 'Save them first with `sleekadd context sync --message <text>`, then try again.');
+  }
+
+  fetch(dir, branch);
+  rebaseOnto(dir, branch, regenerate, gitEnv);
+  writeFiles(dir, files);
+  applyRegenerate(dir, regenerate);
+  git(['add', '-A'], { cwd: dir });
+  const changed = commitStaged(dir, message, author, false);
+  return { ...pushWithRetry(dir, branch, { regenerate, author, gitEnv }), changed };
+}
+
+/** Changed, new and deleted paths in the context folder: [{ path, deleted }]. */
+export function changedPaths(dir) {
+  const out = git(['status', '--porcelain=v1', '-z', '--untracked-files=all'], { cwd: dir }).stdout;
+  const parts = out.split('\0');
+  const list = [];
+  for (let i = 0; i < parts.length; i++) {
+    const entry = parts[i];
+    if (entry.length < 4) continue;
+    const xy = entry.slice(0, 2);
+    const path = entry.slice(3);
+    if (xy[0] === 'R' || xy[0] === 'C') {
+      list.push({ path: parts[i + 1], deleted: xy[0] === 'R' });
+      i++;
+    }
+    list.push({ path, deleted: !present(dir, path) });
+  }
+  return list.filter((e) => e.path).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
+/**
+ * Paths changed in local commits that the remote does not have: [{ path, deleted }].
+ * Compared with the merge base, so newer remote commits do not count. deleted is true when the file is gone now.
+ */
+export function committedPaths(dir, remoteRef) {
+  if (git(['rev-parse', '--verify', '-q', `${remoteRef}^{commit}`], { cwd: dir, allowFail: true }).code !== 0) return [];
+  if (git(['rev-parse', '--verify', '-q', 'HEAD^{commit}'], { cwd: dir, allowFail: true }).code !== 0) return [];
+  const out = git(['diff', '--name-only', '--no-renames', '-z', `${remoteRef}...HEAD`], { cwd: dir }).stdout;
+  return out.split('\0').filter(Boolean).map((path) => ({ path, deleted: !present(dir, path) }));
+}
+
+/** One entry for each path, sorted. */
+function mergeChanges(...lists) {
+  const byPath = new Map();
+  for (const c of lists.flat()) byPath.set(c.path, c);
+  return [...byPath.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
+/** True when the path exists in the folder, as a file, a folder or a link (a broken link too). */
+function present(dir, path) {
+  try {
+    lstatSync(join(dir, path));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The files of the changed paths, after the same checks as a save. Deleted files are checked by path only. */
+function checkedChanges(dir, changes, team) {
+  const pathProblems = changes.flatMap((c) => checkPath(c.path));
+  if (pathProblems.length) throw new SleekError(`Refused to save:\n- ${pathProblems.join('\n- ')}`);
+  const kept = changes.filter((c) => !c.deleted);
+  checkTrackedSymlinks(dir, kept.map((c) => c.path));
+  const files = kept.map((c) => {
+    checkNoSymlinkParts(dir, c.path);
+    checkRealParent(dir, c.path);
+    if (!lstatSync(join(dir, c.path)).isFile()) throw new SleekError(`Refused to save: ${c.path} is not a plain file`);
+    return { path: c.path, content: readFileSync(join(dir, c.path), 'utf8') };
+  });
+  checkFiles(files);
+  // Generated files are made again from the other files, so any team may change them.
+  if (team !== undefined) checkTeamWrite(changes.filter((c) => !isGenerated(c.path)), team);
+  return files;
+}
+
+/**
+ * Save every changed, new or deleted file in the context clone, and local commits that are not pushed yet:
+ * check, commit, fetch, rebase, regenerate, push. A rejected push is retried up to five times. Never forced.
+ * Returns { commit, tries, changed, paths }. changed is false when there was nothing to save.
+ */
+export function syncContext(config, repoRoot, message, { regenerate, author, team } = {}) {
+  checkMessage(message);
+  const branch = branchOf(config);
+  const { dir } = initContext(config, repoRoot, { author });
+  const gitEnv = { GIT_EDITOR: 'true', ...authorEnv(author) };
+  if (rebaseInProgress(dir)) git(['rebase', '--abort'], { cwd: dir, allowFail: true });
+
+  const changes = changedPaths(dir);
+  const remoteRef = `${REMOTE}/${branch}`;
+  // Check everything that would leave: the working-tree changes and every file changed in local commits.
+  const all = mergeChanges(changes, committedPaths(dir, remoteRef));
+  try {
+    checkedChanges(dir, all, team);
+  } catch (e) {
+    if (e instanceof SleekError) {
+      throw new SleekError(`${e.message}\nNothing was pushed. Fix or remove the file in ${dir}, then sync again.`,
+        { code: e.code || 'CONTEXT_REFUSED', details: e.details });
+    }
+    throw e;
+  }
+  git(['add', '-A'], { cwd: dir });
+  commitStaged(dir, message, author, false);
+
+  fetch(dir, branch);
+  const ahead = !isAncestor(dir, 'HEAD', remoteRef);
+  if (!ahead) return { commit: gitOut(['rev-parse', 'HEAD'], { cwd: dir }), tries: 0, changed: false, paths: [] };
+
+  rebaseOnto(dir, branch, regenerate, gitEnv);
+  if (applyRegenerate(dir, regenerate)) {
+    git(['add', '-A'], { cwd: dir });
+    const amend = gitOut(['rev-parse', 'HEAD'], { cwd: dir }) !== gitOut(['rev-parse', remoteRef], { cwd: dir });
+    commitStaged(dir, amend ? message : 'sleekadd: make generated files again', author, amend);
+  }
+  return { ...pushWithRetry(dir, branch, { regenerate, author, gitEnv }), changed: true, paths: all.map((c) => c.path) };
 }
 
 function authorEnv(author) {

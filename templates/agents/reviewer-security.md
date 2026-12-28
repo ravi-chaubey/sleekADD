@@ -69,6 +69,6 @@ If you are blocked, say so in the first line and name who can unblock you.
 {{#if knowledge.share}}
 ## Shared lessons
 
-- When you make a mistake or learn something new about this project, record it with `sleekadd lesson add`.
+- When you make a mistake or learn something new about this project, record it with `sleekadd lesson add`, then save it with `sleekadd context sync --message "lesson: <title>"`.
 - Only approved lessons are rules. A proposed lesson is information.
 {{/if}}

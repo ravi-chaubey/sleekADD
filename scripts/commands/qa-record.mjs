@@ -4,7 +4,7 @@ import { recordQa, resetQaForCommit } from '../lib/qa.mjs';
 import { contextFrom, need, maybe, arg, configOrNull, rebuildBoard, readGateEvidence } from './_common.mjs';
 
 export function run({ args, flags, repo, out }) {
-  const dir = contextFrom(flags);
+  const dir = contextFrom(flags, repo);
   const config = configOrNull(repo);
   let { task } = findTask(dir, arg(args, 'a task id'));
   const caseId = need(flags, 'case');

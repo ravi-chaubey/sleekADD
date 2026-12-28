@@ -352,3 +352,55 @@ test('a project name with comment markers or a new line cannot break the CLAUDE.
   assert.ok(claude.startsWith(CLAUDE_START) && claude.trimEnd().endsWith(CLAUDE_END));
   assert.throws(() => plan(dir, { ...ANSWERS, project: { name: 'Shop\nEvil', description: 'd' } }), /new line/i);
 });
+
+test('scaffold refuses unknown top-level answer keys and lists the allowed keys', () => {
+  const dir = repo();
+  assert.throws(() => scaffoldInputs({ ...ANSWERS, projectName: 'Shop', team: [] }, dir), (e) => {
+    assert.match(e.message, /projectName/);
+    assert.match(e.message, /team\b/);
+    for (const k of ['project', 'teams', 'commands', 'packs', 'practices', 'architecture', 'domain']) assert.match(e.message, new RegExp(k));
+    return true;
+  });
+  const answers = join(ROOT, `unknown-${Date.now()}.json`);
+  writeFileSync(answers, JSON.stringify({ ...ANSWERS, colour: 'blue' }));
+  for (const cmd of ['plan', 'write']) {
+    const r = spawnSync(process.execPath, [CLI, 'scaffold', cmd, '--answers', answers, '--repo', dir], { encoding: 'utf8' });
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /colour/);
+    assert.match(r.stderr, /Allowed keys/);
+  }
+  assert.equal(existsSync(join(dir, '.sleekadd/config.json')), false);
+});
+
+test('config.json stores packs, practices and architecture, and scaffold restores a compliance agent from it', () => {
+  const dir = repo();
+  const answers = join(ROOT, `restore-${Date.now()}.json`);
+  writeFileSync(answers, JSON.stringify(ANSWERS));
+  const run = (...args) => spawnSync(process.execPath, [CLI, ...args, '--repo', dir], { encoding: 'utf8' });
+  let r = run('scaffold', 'write', '--answers', answers);
+  assert.equal(r.status, 0, r.stderr);
+  const cfg = JSON.parse(readFileSync(join(dir, '.sleekadd/config.json'), 'utf8'));
+  assert.ok(cfg.packs.includes('hipaa'), JSON.stringify(cfg.packs));
+  assert.ok(cfg.practices.includes('tdd'));
+  assert.equal(cfg.architecture, 'monolith');
+  assert.doesNotThrow(() => validateConfig(cfg));
+  const agent = join(dir, '.claude/agents/compliance-hipaa.md');
+  const text = readFileSync(agent, 'utf8');
+  execFileSync('rm', [agent]);
+  r = spawnSync(process.execPath, [CLI, 'scaffold', 'write', '--answers', '.sleekadd/config.json', '--only', '.claude/agents/compliance-hipaa.md', '--repo', dir], { encoding: 'utf8', cwd: dir });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(agent, 'utf8'), text);
+  r = spawnSync(process.execPath, [CLI, 'scaffold', 'plan', '--answers', '.sleekadd/config.json', '--json', '--repo', dir], { encoding: 'utf8', cwd: dir });
+  assert.equal(r.status, 0, r.stderr);
+  const st = Object.fromEntries(JSON.parse(r.stdout).map((e) => [e.path, e.status]));
+  assert.equal(st['.sleekadd/config.json'], 'SAME');
+  assert.equal(st['.sleekadd/rules.md'], 'SAME');
+});
+
+test('validateConfig checks the optional packs, practices and architecture fields', () => {
+  const base = { ...JSON.parse(JSON.stringify(scaffoldInputs(ANSWERS, repo()).config)) };
+  assert.doesNotThrow(() => validateConfig({ ...base, packs: ['gdpr'], practices: ['tdd'], architecture: '' }));
+  assert.throws(() => validateConfig({ ...base, packs: ['../x'] }), /packs/);
+  assert.throws(() => validateConfig({ ...base, practices: 'tdd' }), /practices/);
+  assert.throws(() => validateConfig({ ...base, architecture: 'serverless' }), /architecture/);
+});

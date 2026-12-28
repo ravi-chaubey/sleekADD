@@ -7,7 +7,7 @@ import { SleekError } from './errors.mjs';
 export const SAFE_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 export const STATES = Object.freeze(['planned', 'ready', 'building', 'verifying', 'blocked', 'done']);
 export const RISKS = Object.freeze(['low', 'medium', 'high']);
-export const APPROVAL_KINDS = Object.freeze(['design', 'highRisk', 'release']);
+export const APPROVAL_KINDS = Object.freeze(['design', 'highRisk', 'release', 'compliance']);
 
 const LIST_KEYS = ['dependsOn', 'files', 'doneCriteria', 'qa', 'approvals', 'history'];
 const TASK_KEYS = ['id', 'title', 'milestone', 'team', 'owner', 'result', 'risk', 'dependsOn', 'files',

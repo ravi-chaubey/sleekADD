@@ -2,7 +2,7 @@ import { findTask, setTaskState, saveTask } from '../lib/plan.mjs';
 import { contextFrom, need, maybe, arg, configOrNull, rebuildBoard } from './_common.mjs';
 
 export function run({ args, flags, repo, out }) {
-  const dir = contextFrom(flags);
+  const dir = contextFrom(flags, repo);
   const config = configOrNull(repo);
   const { plan, task } = findTask(dir, arg(args, 'a task id'));
   const next = setTaskState(task, need(flags, 'state'), {

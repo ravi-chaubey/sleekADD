@@ -42,6 +42,7 @@ export const DEFAULT_BUDGET = Object.freeze({
 
 const COMMAND_KEYS = ['test', 'lint', 'typecheck', 'build', 'format', 'run'];
 const SAFE_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+export const ARCHITECTURES = Object.freeze(['monolith', 'microservices']);
 
 /** A branch name that is safe to pass to git as an argument. */
 export function isSafeBranch(name) {
@@ -78,6 +79,10 @@ export function defaultConfig(answers = {}) {
     communication: { medium: '', connections: [], ...(answers.communication || {}) },
     knowledge: { share: false, ...(answers.knowledge || {}) },
     manager: { maxParallel: 3, maxFixRounds: 3, heartbeatMinutes: 30, ...(answers.manager || {}) },
+    // Optional: what setup chose, so a later scaffold can restore the same files. Kept only when given.
+    ...(answers.architecture !== undefined ? { architecture: answers.architecture } : {}),
+    ...(answers.practices !== undefined ? { practices: answers.practices } : {}),
+    ...(answers.packs !== undefined ? { packs: answers.packs } : {}),
   };
 }
 
@@ -142,6 +147,14 @@ export function validateConfig(cfg) {
   if (typeof cfg.knowledge?.share !== 'boolean') p.push('knowledge.share must be true or false');
   for (const k of ['maxParallel', 'maxFixRounds', 'heartbeatMinutes']) {
     if (!Number.isInteger(cfg.manager?.[k]) || cfg.manager[k] <= 0) p.push(`manager.${k} must be a positive whole number`);
+  }
+  for (const k of ['practices', 'packs']) {
+    if (cfg[k] !== undefined && (!Array.isArray(cfg[k]) || cfg[k].some((x) => typeof x !== 'string' || !SAFE_ID.test(x)))) {
+      p.push(`${k} must be a list of ids (lower case letters, digits and dashes)`);
+    }
+  }
+  if (cfg.architecture !== undefined && !['', ...ARCHITECTURES].includes(cfg.architecture)) {
+    p.push(`architecture must be one of ${ARCHITECTURES.join(', ')}, or empty`);
   }
   if (p.length) throw new ConfigError(p);
   return cfg;

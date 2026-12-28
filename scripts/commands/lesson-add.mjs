@@ -2,7 +2,7 @@ import { addLesson } from '../lib/lessons.mjs';
 import { contextFrom, maybe, configOrNull, rebuildBoard } from './_common.mjs';
 
 export function run({ flags, repo, out }) {
-  const dir = contextFrom(flags);
+  const dir = contextFrom(flags, repo);
   const config = configOrNull(repo);
   const input = {};
   for (const k of ['team', 'title', 'rule', 'by', 'what', 'why', 'where', 'how', 'impact', 'area']) input[k] = maybe(flags, k);
