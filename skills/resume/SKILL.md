@@ -21,7 +21,7 @@ argument-hint: "[team id]"
 
 ## Steps
 
-1. Run `node "$SLEEKADD_CLI" context summary --team <team>`. It updates the context clone first.
+1. Run `node "$SLEEKADD_CLI" context summary --team <team>`. It fetches the context branch and moves the clone forward first, so a teammate's newer handoff shows. If the remote cannot be reached, it prints a one-line note and uses the local copy: tell the person that the state may be old.
 2. Read the newest handoff of the team: the path is in `teams/<team>/status.md`. Read only that handoff, not older ones.
 3. Check the facts in the repo: the code branch exists, the commit is on it and pushed. If the handoff and the code disagree, say so, name both, and do not guess.
 4. Check the task state in `plan/tasks/<id>.json`, the open decisions and the known traps. Open a doc only when the next step needs it.

@@ -6,9 +6,9 @@ const MAX_BUFFER = 64 * 1024 * 1024;
 
 /**
  * Run `git <args>` in cwd. Returns { code, stdout, stderr }.
- * Throws SleekError when git fails, unless allowFail is set.
+ * Throws SleekError when git fails, unless allowFail is set. timeout (ms) stops a slow git; it counts as a failure.
  */
-export function git(args, { cwd, env, allowFail = false } = {}) {
+export function git(args, { cwd, env, allowFail = false, timeout } = {}) {
   let result;
   try {
     const stdout = execFileSync('git', args, {
@@ -17,6 +17,7 @@ export function git(args, { cwd, env, allowFail = false } = {}) {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
       maxBuffer: MAX_BUFFER,
+      ...(timeout ? { timeout, killSignal: 'SIGKILL' } : {}),
     });
     result = { code: 0, stdout, stderr: '' };
   } catch (e) {

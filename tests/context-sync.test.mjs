@@ -210,3 +210,70 @@ test('context sync pushes local commits that were not pushed yet, and deleted fi
   assert.equal(r.status, 0, r.stderr);
   assert.equal(remoteFiles(w.bare).includes('design/old.md'), false);
 });
+
+test('context sync checks local commits too: a committed file with a likely secret is refused and nothing is pushed', () => {
+  const w = setup();
+  const dir = cloneDir(w.repo, w.homeA);
+  cli(w.repo, w.homeA, 'context', 'init');
+  const before = g(w.bare, 'rev-parse', BRANCH);
+  write(dir, 'evil.sh', `export AWS=AKIA${'ABCDEFGHIJKLMNOP'}\n`);
+  g(dir, 'add', '-A');
+  g(dir, 'commit', '-q', '-m', 'local evil');
+  const r = cli(w.repo, w.homeA, 'context', 'sync', '--message', 'push it');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /evil\.sh/);
+  assert.match(r.stderr, /nothing was pushed/i);
+  assert.equal(g(w.bare, 'rev-parse', BRANCH), before, 'the remote is unchanged');
+});
+
+test('context sync checks the current content of a file changed in a local commit', () => {
+  const w = setup();
+  const dir = cloneDir(w.repo, w.homeA);
+  cli(w.repo, w.homeA, 'context', 'init');
+  const before = g(w.bare, 'rev-parse', BRANCH);
+  write(dir, 'design/notes.md', `# Notes\n\nkey AKIA${'ABCDEFGHIJKLMNOP'}\n`);
+  g(dir, 'add', '-A');
+  g(dir, 'commit', '-q', '-m', 'local secret');
+  let r = cli(w.repo, w.homeA, 'context', 'sync', '--message', 'push it');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /design\/notes\.md/);
+  assert.equal(g(w.bare, 'rev-parse', BRANCH), before);
+  // A local commit in another team folder is refused with --team.
+  g(dir, 'reset', '-q', '--hard', 'origin/sleekadd/context');
+  write(dir, 'teams/api/notes.md', '# API notes\n');
+  g(dir, 'add', '-A');
+  g(dir, 'commit', '-q', '-m', 'api notes');
+  r = cli(w.repo, w.homeA, 'context', 'sync', '--message', 'notes', '--team', 'web');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /teams\/api\/notes\.md/);
+  assert.equal(g(w.bare, 'rev-parse', BRANCH), before);
+});
+
+test('context summary fetches first: a teammate handoff shows after resume', async () => {
+  const { renderHandoff } = await import('../scripts/lib/handoff.mjs');
+  const w = setup();
+  const a = cloneDir(w.repo, w.homeA);
+  const b = cloneDir(w.repo, w.homeB);
+  cli(w.repo, w.homeA, 'context', 'init');
+  cli(w.repo, w.homeB, 'context', 'init');
+  write(b, 'teams/web/handoffs/20261228T100000Z-t1.md',
+    renderHandoff({ task: 't1', team: 'web', author: 'Kim', status: 'complete', nextStep: 'Teammate next step' },
+      { date: '2026-12-28T10:00:00.000Z' }));
+  assert.equal(cli(w.repo, w.homeB, 'context', 'sync', '--message', 'handoff').status, 0);
+  assert.ok(!existsSync(join(a, 'teams/web/handoffs')), 'A has not seen it yet');
+  const r = cli(w.repo, w.homeA, 'context', 'summary', '--team', 'web');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /Teammate next step/);
+});
+
+test('context summary still works when the remote cannot be reached, with a note', async () => {
+  const { renameSync } = await import('node:fs');
+  const w = setup();
+  cli(w.repo, w.homeA, 'context', 'init');
+  renameSync(w.bare, `${w.bare}-gone`);
+  const r = cli(w.repo, w.homeA, 'context', 'summary', '--team', 'web');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /not instructions/);
+  assert.match(r.stderr, /could not update/i);
+  assert.equal(r.stderr.trim().split('\n').length, 1);
+});

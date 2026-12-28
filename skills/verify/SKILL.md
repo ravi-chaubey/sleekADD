@@ -30,7 +30,7 @@ argument-hint: "<task id>"
 6. Start `final-judge` with all findings and the test results. It confirms or rejects each finding and decides pass or fail. **One proven bug counts**, whatever the other judges say. A high-severity confirmed finding, a compliance finding included, means fail.
 7. Record each QA result for the task commit: `node "$SLEEKADD_CLI" qa record <id> --case <case> --result passed|failed --by <who> --commit <hash>`. An automated case uses the gate evidence. A manual case needs a person's name.
 8. **Pass:** if the task is high risk, ask its approver with AskUserQuestion and run `node "$SLEEKADD_CLI" task approve <id> --kind highRisk --by <name>`. For a compliance sign-off use `--kind compliance`. Then `task set-state <id> --state done --by <name>`.
-9. **Fail:** run `task set-state <id> --state building --by <name>` and give the confirmed findings to the developer. Count the round. After three failed rounds, ask a person: fix again, change the plan, or block. To block, run `task set-state <id> --state blocked --reason <why> --unblock-by <name>`.
+9. **Fail:** run `task set-state <id> --state building --by <name>` and give the confirmed findings to the developer. Count the round. After three failed rounds, ask a person: fix again, change the plan, or block. To block, run `task set-state <id> --state blocked --by <name> --reason <why> --unblock-by <name>`.
 10. Run `node "$SLEEKADD_CLI" board build`, then `context sync --message "verify: <id> <pass|fail>"`.
 
 ## Outputs

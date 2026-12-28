@@ -142,3 +142,23 @@ test('claude plugin validate passes when the claude CLI is on PATH', (t) => {
   assert.match(r.stdout, /Validation passed/);
   assert.doesNotMatch(r.stdout, /✘|Error:/);
 });
+
+test('every task set-state line in a skill names --by, and a blocked state names --reason and --unblock-by', () => {
+  const problems = [];
+  for (const n of NAMES) {
+    for (const m of read(skillFile(n)).matchAll(/task set-state [^`]*/g)) {
+      const line = m[0];
+      if (!/--state \S+/.test(line)) continue;
+      const need = ['--by'];
+      if (/--state blocked/.test(line)) need.push('--reason', '--unblock-by');
+      for (const f of need) if (!new RegExp(`${f} \\S`).test(line)) problems.push(`${n}: ${line} misses ${f}`);
+    }
+  }
+  assert.deepEqual(problems, []);
+});
+
+test('the README command table matches the command reference, row by row', () => {
+  const readme = read(join(ROOT, 'README.md'));
+  const rows = [...readme.matchAll(/^\| `(\/sleekadd:[a-z]+)` \| (.+?) \| (.+?) \|$/gm)].map((m) => ({ command: m[1], when: m[2], what: m[3] }));
+  assert.deepEqual(rows, COMMAND_REFERENCE.map((c) => ({ command: c.command, when: c.when, what: c.what })));
+});

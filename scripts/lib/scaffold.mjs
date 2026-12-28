@@ -3,7 +3,7 @@
 // Rendering never runs code. File text and answers are data.
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, relative, resolve, sep, isAbsolute } from 'node:path';
-import { AGENTS, CONFIG_PATH, defaultConfig, validateConfig } from './config.mjs';
+import { AGENTS, ARCHITECTURES, CONFIG_PATH, defaultConfig, validateConfig } from './config.mjs';
 import { SleekError } from './errors.mjs';
 import { parseFrontMatter } from './frontmatter.mjs';
 import { detect } from './detect.mjs';
@@ -13,7 +13,7 @@ import { packsFor, resolvePack } from './compliance.mjs';
 
 export const CLAUDE_START = '<!-- sleekadd:start -->';
 export const CLAUDE_END = '<!-- sleekadd:end -->';
-export const ARCHITECTURES = Object.freeze(['monolith', 'microservices']);
+export { ARCHITECTURES };
 const TEMPLATES = new URL('../../templates/', import.meta.url);
 const IF_BLOCK = /\{\{#if ([A-Za-z0-9_.-]+)\}\}\r?\n?([\s\S]*?)\{\{\/if\}\}\r?\n?/g;
 const VALUE = /\{\{([A-Za-z0-9_.-]+)\}\}/g;
@@ -49,10 +49,23 @@ export function render(text, vars) {
   return out;
 }
 
+/** Config keys that an answers file may hold. `.sleekadd/config.json` itself is a valid answers file. */
+export const CONFIG_ANSWER_KEYS = Object.freeze(['version', 'project', 'teams', 'commands', 'riskAreas', 'approvers', 'models',
+  'budget', 'context', 'release', 'communication', 'knowledge', 'manager']);
+/** Keys that only steer the scaffold. architecture, practices and packs are also stored in the config. */
+export const OPTION_ANSWER_KEYS = Object.freeze(['architecture', 'domain', 'regions', 'dataKinds', 'audits', 'public', 'practices', 'packs']);
+export const ANSWER_KEYS = Object.freeze([...CONFIG_ANSWER_KEYS, ...OPTION_ANSWER_KEYS]);
+
 /** Split an answers object into the config and the scaffold options. Detected commands fill missing ones. */
 export function scaffoldInputs(answers, repoRoot, detected = detect(repoRoot)) {
   if (!isObject(answers)) throw new SleekError('The answers must be a JSON object');
-  const { architecture, domain, regions, dataKinds, audits, public: isPublic, practices, packs, ...rest } = answers;
+  const unknown = Object.keys(answers).filter((k) => !ANSWER_KEYS.includes(k));
+  if (unknown.length) {
+    throw new SleekError(`Unknown answer keys: ${unknown.join(', ')}. Allowed keys: ${ANSWER_KEYS.join(', ')}.`);
+  }
+  const { domain, regions, dataKinds, audits, public: isPublic, practices, packs, ...rest } = answers;
+  const architecture = answers.architecture === '' ? undefined : answers.architecture;
+  delete rest.architecture;
   if (architecture !== undefined && !ARCHITECTURES.includes(architecture)) {
     throw new SleekError(`architecture must be one of ${ARCHITECTURES.join(', ')}`);
   }
@@ -228,7 +241,15 @@ export function planScaffold(config, repoRoot, options = {}) {
   const files = [];
   const add = (path, content, note) => files.push({ path, content, ...(note ? { note } : {}) });
 
-  add(CONFIG_PATH, `${JSON.stringify(config, null, 2)}\n`);
+  // The config keeps what was chosen, so `scaffold write --answers .sleekadd/config.json` restores the same files.
+  const stored = {
+    ...config,
+    architecture: options.architecture || '',
+    practices: o.practices.map((p) => p.id),
+    packs: o.packs.map((p) => p.id),
+  };
+  validateConfig(stored);
+  add(CONFIG_PATH, `${JSON.stringify(stored, null, 2)}\n`);
   add('.sleekadd/rules.md', renderRules(o.practices, config));
   add('.sleekadd/run.md', finish(render(template('project/run.md'), vars)));
   add('.sleekadd/setup.md', finish(render(template('project/setup.md'), vars)));

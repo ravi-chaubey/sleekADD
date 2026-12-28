@@ -216,6 +216,22 @@ export function initContext(config, repoRoot, { author } = {}) {
   throw new SleekError(`Could not push the context branch: ${pushed.stderr.trim() || 'unknown error'}`);
 }
 
+/**
+ * Fetch the context branch and move the local clone forward, quickly. Local commits and changes are kept.
+ * Never throws for a network problem: returns { updated: false, note } so the caller can use the local copy.
+ */
+export function refreshContext(config, dir, { timeoutMs = 5000 } = {}) {
+  const branch = branchOf(config);
+  const opts = { cwd: dir, allowFail: true, timeout: timeoutMs };
+  const fetched = git(['fetch', '-q', REMOTE, `+refs/heads/${branch}:refs/remotes/${REMOTE}/${branch}`], opts);
+  if (fetched.code !== 0) return { updated: false, note: 'sleekADD: could not update the context clone; this summary uses the local copy.' };
+  const merged = git(['merge', '-q', '--ff-only', `${REMOTE}/${branch}`], opts);
+  if (merged.code !== 0) {
+    return { updated: false, note: 'sleekADD: could not move the context clone forward (local changes); run `context sync` first.' };
+  }
+  return { updated: true };
+}
+
 function unmergedFiles(dir) {
   const out = gitOut(['diff', '--name-only', '--diff-filter=U'], { cwd: dir });
   return out ? out.split('\n') : [];
@@ -367,9 +383,37 @@ export function changedPaths(dir) {
       list.push({ path: parts[i + 1], deleted: xy[0] === 'R' });
       i++;
     }
-    list.push({ path, deleted: !existsSync(join(dir, path)) });
+    list.push({ path, deleted: !present(dir, path) });
   }
   return list.filter((e) => e.path).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
+/**
+ * Paths changed in local commits that the remote does not have: [{ path, deleted }].
+ * Compared with the merge base, so newer remote commits do not count. deleted is true when the file is gone now.
+ */
+export function committedPaths(dir, remoteRef) {
+  if (git(['rev-parse', '--verify', '-q', `${remoteRef}^{commit}`], { cwd: dir, allowFail: true }).code !== 0) return [];
+  if (git(['rev-parse', '--verify', '-q', 'HEAD^{commit}'], { cwd: dir, allowFail: true }).code !== 0) return [];
+  const out = git(['diff', '--name-only', '--no-renames', '-z', `${remoteRef}...HEAD`], { cwd: dir }).stdout;
+  return out.split('\0').filter(Boolean).map((path) => ({ path, deleted: !present(dir, path) }));
+}
+
+/** One entry for each path, sorted. */
+function mergeChanges(...lists) {
+  const byPath = new Map();
+  for (const c of lists.flat()) byPath.set(c.path, c);
+  return [...byPath.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
+/** True when the path exists in the folder, as a file, a folder or a link (a broken link too). */
+function present(dir, path) {
+  try {
+    lstatSync(join(dir, path));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** The files of the changed paths, after the same checks as a save. Deleted files are checked by path only. */
@@ -381,6 +425,7 @@ function checkedChanges(dir, changes, team) {
   const files = kept.map((c) => {
     checkNoSymlinkParts(dir, c.path);
     checkRealParent(dir, c.path);
+    if (!lstatSync(join(dir, c.path)).isFile()) throw new SleekError(`Refused to save: ${c.path} is not a plain file`);
     return { path: c.path, content: readFileSync(join(dir, c.path), 'utf8') };
   });
   checkFiles(files);
@@ -402,12 +447,22 @@ export function syncContext(config, repoRoot, message, { regenerate, author, tea
   if (rebaseInProgress(dir)) git(['rebase', '--abort'], { cwd: dir, allowFail: true });
 
   const changes = changedPaths(dir);
-  checkedChanges(dir, changes, team);
+  const remoteRef = `${REMOTE}/${branch}`;
+  // Check everything that would leave: the working-tree changes and every file changed in local commits.
+  const all = mergeChanges(changes, committedPaths(dir, remoteRef));
+  try {
+    checkedChanges(dir, all, team);
+  } catch (e) {
+    if (e instanceof SleekError) {
+      throw new SleekError(`${e.message}\nNothing was pushed. Fix or remove the file in ${dir}, then sync again.`,
+        { code: e.code || 'CONTEXT_REFUSED', details: e.details });
+    }
+    throw e;
+  }
   git(['add', '-A'], { cwd: dir });
   commitStaged(dir, message, author, false);
 
   fetch(dir, branch);
-  const remoteRef = `${REMOTE}/${branch}`;
   const ahead = !isAncestor(dir, 'HEAD', remoteRef);
   if (!ahead) return { commit: gitOut(['rev-parse', 'HEAD'], { cwd: dir }), tries: 0, changed: false, paths: [] };
 
@@ -417,7 +472,7 @@ export function syncContext(config, repoRoot, message, { regenerate, author, tea
     const amend = gitOut(['rev-parse', 'HEAD'], { cwd: dir }) !== gitOut(['rev-parse', remoteRef], { cwd: dir });
     commitStaged(dir, amend ? message : 'sleekadd: make generated files again', author, amend);
   }
-  return { ...pushWithRetry(dir, branch, { regenerate, author, gitEnv }), changed: true, paths: changes.map((c) => c.path) };
+  return { ...pushWithRetry(dir, branch, { regenerate, author, gitEnv }), changed: true, paths: all.map((c) => c.path) };
 }
 
 function authorEnv(author) {
