@@ -13,12 +13,26 @@ const HOOKS = fileURLToPath(new URL('../scripts/hooks/', import.meta.url));
 const root = mkdtempSync(join(tmpdir(), 'sleekadd-trial-'));
 const remote = join(root, 'remote.git');
 
+const BASE_ENV = {
+  ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0',
+  GIT_AUTHOR_NAME: 'Setup', GIT_AUTHOR_EMAIL: 'setup@example.invalid',
+  GIT_COMMITTER_NAME: 'Setup', GIT_COMMITTER_EMAIL: 'setup@example.invalid',
+};
 function git(cwd, ...args) {
-  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: BASE_ENV }).trim();
 }
 
+// Each person has their own home folder and global git config with no identity, so only the project
+// repo's identity can name the author of a context commit.
 function person(name, email, home) {
-  const env = { ...process.env, SLEEKADD_HOME: join(root, home), GIT_TERMINAL_PROMPT: '0' };
+  const homeDir = join(root, home);
+  mkdirSync(homeDir, { recursive: true });
+  const gitconfig = join(homeDir, '.gitconfig');
+  writeFileSync(gitconfig, '[init]\n\tdefaultBranch = main\n');
+  const env = {
+    ...process.env, HOME: homeDir, SLEEKADD_HOME: join(homeDir, '.sleekadd'), GIT_CONFIG_GLOBAL: gitconfig,
+    GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0',
+  };
   return {
     name,
     env,
@@ -281,3 +295,10 @@ test('hooks guard the repo, and health passes on the finished setup', () => {
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /0 fail/);
 });
+
+test('context commits carry each person\'s own identity', () => {
+  const authors = new Set(git(remote, 'log', '--format=%an', 'sleekadd/context').split('\n'));
+  assert.ok(authors.has('Dev One'), [...authors].join(', '));
+  assert.ok(authors.has('Dev Two'), [...authors].join(', '));
+});
+

@@ -167,6 +167,7 @@ function fetch(dir, branch) {
  * Returns { dir, created }. created is true only when this call made the branch on the remote.
  */
 export function initContext(config, repoRoot, { author } = {}) {
+  author = author || projectAuthor(repoRoot);
   const branch = branchOf(config);
   const url = contextRemoteUrl(config, repoRoot);
   const dir = contextDirFor(config, repoRoot);
@@ -347,6 +348,7 @@ function pushWithRetry(dir, branch, { regenerate, author, gitEnv }) {
  * Returns { commit, tries, changed }.
  */
 export function saveContext(config, repoRoot, files, message, { regenerate, author, team } = {}) {
+  author = author || projectAuthor(repoRoot);
   checkFiles(files);
   if (team !== undefined) checkTeamWrite(files, team);
   checkMessage(message);
@@ -440,6 +442,7 @@ function checkedChanges(dir, changes, team) {
  * Returns { commit, tries, changed, paths }. changed is false when there was nothing to save.
  */
 export function syncContext(config, repoRoot, message, { regenerate, author, team } = {}) {
+  author = author || projectAuthor(repoRoot);
   checkMessage(message);
   const branch = branchOf(config);
   const { dir } = initContext(config, repoRoot, { author });
@@ -473,6 +476,21 @@ export function syncContext(config, repoRoot, message, { regenerate, author, tea
     commitStaged(dir, amend ? message : 'sleekadd: make generated files again', author, amend);
   }
   return { ...pushWithRetry(dir, branch, { regenerate, author, gitEnv }), changed: true, paths: all.map((c) => c.path) };
+}
+
+/** The person's git identity in the project repo, so context commits show who made them. */
+export function projectAuthor(repoRoot) {
+  const read = (key) => {
+    try {
+      const r = git(['config', '--get', key], { cwd: repoRoot, allowFail: true });
+      return r.code === 0 ? r.stdout.trim() : '';
+    } catch {
+      return '';
+    }
+  };
+  const name = read('user.name');
+  const email = read('user.email');
+  return name || email ? { name, email } : null;
 }
 
 function authorEnv(author) {
