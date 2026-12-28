@@ -3,6 +3,11 @@ const load = (file) => () => import(new URL(`../commands/${file}.mjs`, import.me
 
 export const COMMANDS = {
   'config check': { help: 'Check .sleekadd/config.json', load: load('config-check') },
+  'contract check': { help: 'Check a contract file: contract check <file>', load: load('contract-check') },
+  'contract propose': { help: 'Write a new or changed contract (state proposed)', load: load('contract-propose') },
+  'contract accept': { help: 'A consumer team accepts a contract: --team --by', load: load('contract-accept') },
+  'contract test': { help: 'Check a real API against a contract: --base-url', load: load('contract-test') },
+  'stub serve': { help: 'Serve a contract\'s example responses on 127.0.0.1', load: load('stub-serve') },
   'plan check': { help: 'Check the plan for loops, unknown and duplicate ids', load: load('plan-check') },
   'task set-state': { help: 'Move a task to a new state (checks the rules)', load: load('task-set-state') },
   'task approve': { help: 'Record a named approval for a task', load: load('task-approve') },
@@ -27,4 +32,7 @@ export const COMMANDS = {
   'report check': { help: 'Check a sub-agent report (3W1H1I): --file <path>', load: load('report-check') },
   'daily propose': { help: 'Propose the daily plan of a team: --team [--date]', load: load('daily-propose') },
   'daily confirm': { help: 'Confirm a daily plan with a name: <path> --by', load: load('daily-confirm') },
+  'handoff save': { help: 'Check and save a handoff (--file <json>), then make status.md again', load: load('handoff-save') },
+  'context summary': { help: 'Print the short context summary for a team (--team)', load: load('context-summary') },
+  'status build': { help: "Make index.md, BOARD.md and each team's status.md again", load: load('status-build') },
 };
