@@ -3,6 +3,11 @@ const load = (file) => () => import(new URL(`../commands/${file}.mjs`, import.me
 
 export const COMMANDS = {
   'config check': { help: 'Check .sleekadd/config.json', load: load('config-check') },
+  'contract check': { help: 'Check a contract file: contract check <file>', load: load('contract-check') },
+  'contract propose': { help: 'Write a new or changed contract (state proposed)', load: load('contract-propose') },
+  'contract accept': { help: 'A consumer team accepts a contract: --team --by', load: load('contract-accept') },
+  'contract test': { help: 'Check a real API against a contract: --base-url', load: load('contract-test') },
+  'stub serve': { help: 'Serve a contract\'s example responses on 127.0.0.1', load: load('stub-serve') },
   'plan check': { help: 'Check the plan for loops, unknown and duplicate ids', load: load('plan-check') },
   'task set-state': { help: 'Move a task to a new state (checks the rules)', load: load('task-set-state') },
   'task approve': { help: 'Record a named approval for a task', load: load('task-approve') },
@@ -24,4 +29,7 @@ export const COMMANDS = {
   'scaffold plan': { help: 'Show every file setup will write: NEW, SAME or CHANGED (--answers <file>)', load: load('scaffold-plan') },
   'scaffold write': { help: 'Write new files; replace existing ones only when named (--answers, --only, --overwrite)', load: load('scaffold-write') },
   'guide build': { help: 'Make the team guide from config and agent files (--write saves .sleekadd/guide.md)', load: load('guide-build') },
+  'handoff save': { help: 'Check and save a handoff (--file <json>), then make status.md again', load: load('handoff-save') },
+  'context summary': { help: 'Print the short context summary for a team (--team)', load: load('context-summary') },
+  'status build': { help: "Make index.md, BOARD.md and each team's status.md again", load: load('status-build') },
 };
