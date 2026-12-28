@@ -56,7 +56,7 @@ export function config(overrides = {}) {
   return {
     teams: [{ id: 'web', name: 'Web', paths: ['src/'] }, { id: 'api', name: 'API', paths: ['server/'] }],
     riskAreas: [{ name: 'auth', paths: ['src/auth/'] }],
-    approvers: { design: '', highRisk: 'Ravi', release: '' },
+    approvers: { design: '', highRisk: 'Ben', release: '' },
     ...overrides,
   };
 }

@@ -12,7 +12,7 @@ import { tmpContext, makeTask, planOf, config } from './helpers.mjs';
 const T = (min) => new Date(Date.UTC(2026, 0, 1, 0, min)).toISOString();
 const C1 = 'a'.repeat(40);
 const claim = (dir, session, now, extra = {}) =>
-  claimManager(dir, 'web', { session, person: 'Ravi', now, heartbeatMinutes: 30, ...extra });
+  claimManager(dir, 'web', { session, person: 'Ben', now, heartbeatMinutes: 30, ...extra });
 const ready = (id, extra = {}) => makeTask({ id, state: 'ready', files: [`src/${id}/`], ...extra });
 
 // ---------- claim, heartbeat, release ----------
@@ -22,7 +22,7 @@ test('a first claim writes manager/<team>.json with the schema fields', () => {
   const r = claim(dir, 's1', T(0));
   assert.equal(r.takeover, false);
   const saved = JSON.parse(readFileSync(join(dir, 'manager', 'web.json'), 'utf8'));
-  assert.deepEqual(saved, { team: 'web', session: 's1', person: 'Ravi', startedAt: T(0), heartbeatAt: T(0), running: [] });
+  assert.deepEqual(saved, { team: 'web', session: 's1', person: 'Ben', startedAt: T(0), heartbeatAt: T(0), running: [] });
   assert.deepEqual(loadManager(dir, 'web'), saved);
   assert.equal(loadManager(dir, 'ios'), null);
 });
@@ -30,7 +30,7 @@ test('a first claim writes manager/<team>.json with the schema fields', () => {
 test('a second claim with a fresh heartbeat is refused', () => {
   const dir = tmpContext();
   claim(dir, 's1', T(0));
-  assert.throws(() => claim(dir, 's2', T(29)), (e) => e.code === 'MANAGER_ACTIVE' && /s1/.test(e.message) && /Ravi/.test(e.message));
+  assert.throws(() => claim(dir, 's2', T(29)), (e) => e.code === 'MANAGER_ACTIVE' && /s1/.test(e.message) && /Ben/.test(e.message));
   assert.equal(loadManager(dir, 'web').session, 's1');
 });
 

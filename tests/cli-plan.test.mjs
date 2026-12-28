@@ -47,18 +47,18 @@ test('plan check passes on a valid plan and fails with the problems', () => {
 test('task set-state changes the task file and makes BOARD.md again', () => {
   const dir = tmpContext();
   writeJson(dir, 'plan/tasks/t1.json', makeTask());
-  let r = cli('task', 'set-state', 't1', '--state', 'ready', '--by', 'Ravi', '--context', dir);
+  let r = cli('task', 'set-state', 't1', '--state', 'ready', '--by', 'Ben', '--context', dir);
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /planned -> ready/);
   assert.equal(task(dir, 't1').state, 'ready');
   assert.match(board(dir), /\| t1 \| Login page \| ready \|/);
-  r = cli('task', 'set-state', 't1', '--state', 'blocked', '--by', 'Ravi', '--reason', 'Waiting for design', '--unblock-by', 'Mia', '--context', dir);
+  r = cli('task', 'set-state', 't1', '--state', 'blocked', '--by', 'Ben', '--reason', 'Waiting for design', '--unblock-by', 'Mia', '--context', dir);
   assert.equal(r.status, 0, r.stderr);
   assert.match(board(dir), /Waiting for design/);
-  r = cli('task', 'set-state', 't1', '--state', 'done', '--by', 'Ravi', '--context', dir);
+  r = cli('task', 'set-state', 't1', '--state', 'done', '--by', 'Ben', '--context', dir);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /blocked -> done/);
-  r = cli('task', 'set-state', 'nope', '--state', 'ready', '--by', 'Ravi', '--context', dir);
+  r = cli('task', 'set-state', 'nope', '--state', 'ready', '--by', 'Ben', '--context', dir);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /No task "nope"/);
 });
@@ -70,17 +70,17 @@ test('task approve and qa record work through the CLI', () => {
   assert.equal(r.status, 0, r.stderr);
   assert.equal(task(dir, 't1').qa[0].result, 'passed');
   assert.equal(task(dir, 't1').commit, 'abc1234');
-  r = cli('task', 'set-state', 't1', '--state', 'done', '--by', 'Ravi', '--context', dir);
+  r = cli('task', 'set-state', 't1', '--state', 'done', '--by', 'Ben', '--context', dir);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /highRisk approval/);
-  r = cli('task', 'approve', 't1', '--kind', 'highRisk', '--by', 'Ravi', '--context', dir);
+  r = cli('task', 'approve', 't1', '--kind', 'highRisk', '--by', 'Ben', '--context', dir);
   assert.equal(r.status, 0, r.stderr);
   r = cli('qa', 'record', 't1', '--case', 'q1', '--result', 'passed', '--by', 'Asha', '--commit', 'def5678', '--context', dir);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(task(dir, 't1').state, 'building', 'a new commit sends the task back to building');
   r = cli('task', 'set-state', 't1', '--state', 'verifying', '--by', 'Asha', '--context', dir);
   assert.equal(r.status, 0, r.stderr);
-  r = cli('task', 'set-state', 't1', '--state', 'done', '--by', 'Ravi', '--context', dir);
+  r = cli('task', 'set-state', 't1', '--state', 'done', '--by', 'Ben', '--context', dir);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(task(dir, 't1').state, 'done');
   assert.match(board(dir), /\| t1 \| Login page \| done \|/);
@@ -102,7 +102,7 @@ test('lesson add and lesson approve work through the CLI', () => {
   assert.equal(r.status, 0, r.stderr);
   const [file] = readdirSync(join(dir, 'teams', 'web', 'lessons'));
   assert.match(board(dir), /Waiting for approval[\s\S]*Use UTC/);
-  r = cli('lesson', 'approve', `teams/web/lessons/${file}`, '--by', 'Ravi', '--context', dir);
+  r = cli('lesson', 'approve', `teams/web/lessons/${file}`, '--by', 'Ben', '--context', dir);
   assert.equal(r.status, 0, r.stderr);
   assert.match(board(dir), /### Approved\n\n- Use UTC/);
   r = cli('lesson', 'add', '--context', dir, '--team', 'web', '--title', 'No rule', '--by', 'Asha');
@@ -113,7 +113,7 @@ test('lesson add and lesson approve work through the CLI', () => {
 test('release record, metrics, board build and board html work through the CLI', () => {
   const dir = tmpContext();
   writeText(dir, 'plan/goal.md', '# <b>Goal</b>\n');
-  let r = cli('release', 'record', '--context', dir, '--id', 'r1', '--result', 'ok', '--by', 'Ravi', '--version', '1.0.0');
+  let r = cli('release', 'record', '--context', dir, '--id', 'r1', '--result', 'ok', '--by', 'Ben', '--version', '1.0.0');
   assert.equal(r.status, 0, r.stderr);
   assert.ok(existsSync(join(dir, 'releases', 'r1.json')));
   assert.ok(existsSync(join(dir, 'BOARD.md')));
@@ -145,10 +145,10 @@ test('qa record on a done task is refused; set-state reopens it with a reason', 
   assert.match(r.stderr, /task is done; reopen it first/);
   assert.equal(task(dir, 't1').state, 'done');
   assert.equal(task(dir, 't1').commit, 'abc1234');
-  r = cli('task', 'set-state', 't1', '--state', 'building', '--by', 'Ravi', '--context', dir);
+  r = cli('task', 'set-state', 't1', '--state', 'building', '--by', 'Ben', '--context', dir);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /reason/);
-  r = cli('task', 'set-state', 't1', '--state', 'building', '--by', 'Ravi', '--reason', 'New bug', '--context', dir);
+  r = cli('task', 'set-state', 't1', '--state', 'building', '--by', 'Ben', '--reason', 'New bug', '--context', dir);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(task(dir, 't1').state, 'building');
   r = cli('qa', 'record', 't1', '--case', 'q1', '--result', 'failed', '--by', 'Asha', '--commit', 'def5678', '--context', dir);
@@ -172,9 +172,9 @@ test('bad task data gives a clear error, not an unexpected error', () => {
   const dir = tmpContext();
   writeJson(dir, 'plan/tasks/t1.json', makeTask({ files: 'src/a.js', state: 'constructor' }));
   for (const args of [
-    ['task', 'set-state', 't1', '--state', 'ready', '--by', 'Ravi'],
+    ['task', 'set-state', 't1', '--state', 'ready', '--by', 'Ben'],
     ['qa', 'record', 't1', '--case', 'q1', '--result', 'failed', '--by', 'Asha', '--commit', 'abc1234'],
-    ['task', 'approve', 't1', '--kind', 'design', '--by', 'Ravi'],
+    ['task', 'approve', 't1', '--kind', 'design', '--by', 'Ben'],
   ]) {
     const r = cli(...args, '--context', dir);
     assert.equal(r.status, 1, args.join(' '));

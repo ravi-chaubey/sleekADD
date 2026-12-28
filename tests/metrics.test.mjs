@@ -46,15 +46,15 @@ test('a known set of tasks and releases gives the right values', () => {
 
 test('recordRelease checks and writes releases/<id>.json', () => {
   const dir = tmpContext();
-  const r = recordRelease(dir, { id: 'r1', result: 'ok', by: 'Ravi', version: '1.2.0', now: NOW });
-  assert.deepEqual(r, { id: 'r1', at: NOW, version: '1.2.0', result: 'ok', by: 'Ravi', notes: '' });
+  const r = recordRelease(dir, { id: 'r1', result: 'ok', by: 'Ben', version: '1.2.0', now: NOW });
+  assert.deepEqual(r, { id: 'r1', at: NOW, version: '1.2.0', result: 'ok', by: 'Ben', notes: '' });
   const text = readFileSync(join(dir, 'releases', 'r1.json'), 'utf8');
   assert.equal(text, JSON.stringify(r, null, 2) + '\n');
   assert.deepEqual(loadReleases(dir), [r]);
-  assert.throws(() => recordRelease(dir, { id: 'r1', result: 'ok', by: 'Ravi', now: NOW }), /already exists/);
-  assert.throws(() => recordRelease(dir, { id: 'r2', result: 'great', by: 'Ravi', now: NOW }), /ok, failed or rolled-back/);
+  assert.throws(() => recordRelease(dir, { id: 'r1', result: 'ok', by: 'Ben', now: NOW }), /already exists/);
+  assert.throws(() => recordRelease(dir, { id: 'r2', result: 'great', by: 'Ben', now: NOW }), /ok, failed or rolled-back/);
   assert.throws(() => recordRelease(dir, { id: 'r2', result: 'ok', by: '', now: NOW }), /name/);
-  assert.throws(() => recordRelease(dir, { id: '../r', result: 'ok', by: 'Ravi', now: NOW }), /release id/);
-  assert.throws(() => recordRelease(dir, { id: 'r3', result: 'ok', by: 'Ravi', at: 'yesterday' }), /time/);
+  assert.throws(() => recordRelease(dir, { id: '../r', result: 'ok', by: 'Ben', now: NOW }), /release id/);
+  assert.throws(() => recordRelease(dir, { id: 'r3', result: 'ok', by: 'Ben', at: 'yesterday' }), /time/);
   assert.deepEqual(loadReleases(tmpContext()), []);
 });

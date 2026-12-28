@@ -108,7 +108,7 @@ test('context sync commits and pushes every changed and new file, and prints the
   assert.equal(cli(w.repo, w.homeA, 'context', 'init').status, 0);
   write(dir, 'plan/tasks/t1.json', JSON.stringify(makeTask(), null, 2));
   write(dir, 'requirements.md', '# Requirements\n\nA login page.\n');
-  let r = cli(w.repo, w.homeA, 'task', 'set-state', 't1', '--state', 'ready', '--by', 'Ravi');
+  let r = cli(w.repo, w.homeA, 'task', 'set-state', 't1', '--state', 'ready', '--by', 'Ben');
   assert.equal(r.status, 0, r.stderr);
   r = cli(w.repo, w.homeA, 'context', 'sync', '--message', 'plan: first task');
   assert.equal(r.status, 0, r.stderr);

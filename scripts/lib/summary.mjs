@@ -76,9 +76,9 @@ export function buildSummary(contextDir, config, team, { maxChars = config.budge
   }
 
   const { byState } = teamTasks(contextDir, team);
-  const active = ['building', 'verifying', 'blocked'].flatMap((s) => byState[s].map((x) => ({ s, x })));
+  const active = ['building', 'verifying', 'blocked', 'ready'].flatMap((s) => byState[s].map((x) => ({ s, x })));
   if (active.length) {
-    parts.push({ text: '\nTasks in progress:', head: 'tasks' });
+    parts.push({ text: '\nTasks in progress or ready:', head: 'tasks' });
     for (const { s, x } of active) parts.push({ text: `- ${s}: ${taskLine({ ...x, blocked: null })}`, rank: 1, group: 'tasks' });
   }
 

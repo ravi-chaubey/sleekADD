@@ -113,7 +113,7 @@ test('it becomes agreed only when every named team accepts', () => {
   assert.equal(c.state, 'proposed');
   assert.equal(isAgreed(c), false);
   assert.deepEqual(c.acceptedBy.web, { by: 'Asha', at: NOW, version: 1 });
-  c = acceptContract(c, 'ios', 'Ravi', NOW);
+  c = acceptContract(c, 'ios', 'Ben', NOW);
   assert.equal(c.state, 'agreed');
   assert.equal(isAgreed(c), true);
 });
@@ -139,7 +139,7 @@ test('accept without a name is refused', () => {
 test('a change to endpoints sets it back to proposed and clears acceptances', () => {
   const dir = ctx();
   let c = proposeContract(dir, sample());
-  c = acceptContract(acceptContract(c, 'web', 'Asha', NOW), 'ios', 'Ravi', NOW);
+  c = acceptContract(acceptContract(c, 'web', 'Asha', NOW), 'ios', 'Ben', NOW);
   saveContract(dir, c);
   assert.equal(loadContract(dir, 'auth-api').state, 'agreed');
   const changed = sample();
@@ -155,7 +155,7 @@ test('a change to endpoints sets it back to proposed and clears acceptances', ()
 test('proposing the same endpoints again keeps the version and the acceptances', () => {
   const dir = ctx();
   let c = proposeContract(dir, sample());
-  c = acceptContract(acceptContract(c, 'web', 'Asha', NOW), 'ios', 'Ravi', NOW);
+  c = acceptContract(acceptContract(c, 'web', 'Asha', NOW), 'ios', 'Ben', NOW);
   saveContract(dir, c);
   const again = proposeContract(dir, sample());
   assert.equal(again.version, 1);
@@ -344,7 +344,7 @@ test('CLI contract check, propose, accept and test', async () => {
   r = cli(['contract', 'accept', 'auth-api', '--team', 'ios', '--context', context]);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /--by/);
-  r = cli(['contract', 'accept', 'auth-api', '--team', 'ios', '--by', 'Ravi', '--context', context]);
+  r = cli(['contract', 'accept', 'auth-api', '--team', 'ios', '--by', 'Ben', '--context', context]);
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /agreed/);
   assert.equal(loadContract(context, 'auth-api').state, 'agreed');

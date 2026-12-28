@@ -45,12 +45,12 @@ test('confirm needs a name and sets the state', () => {
   const d = proposeDaily(plan(), '2026-12-28', { team: 'web' });
   saveDaily(dir, d);
   assert.throws(() => confirmDaily(dir, d.path, ' '), /name/);
-  const data = confirmDaily(dir, d.path, 'Ravi', '2026-12-28T09:00:00.000Z');
+  const data = confirmDaily(dir, d.path, 'Ben', '2026-12-28T09:00:00.000Z');
   assert.equal(data.state, 'confirmed');
-  assert.equal(data.confirmedBy, 'Ravi');
+  assert.equal(data.confirmedBy, 'Ben');
   const text = readFileSync(join(dir, d.path), 'utf8');
   assert.equal(parseFrontMatter(text).data.state, 'confirmed');
-  assert.match(text, /Confirmed by Ravi/);
+  assert.match(text, /Confirmed by Ben/);
   assert.doesNotMatch(text, /^Proposal:/m);
   assert.throws(() => confirmDaily(dir, d.path, 'Mia'), /already confirmed/);
   assert.throws(() => saveDaily(dir, d), /confirmed/);
@@ -58,6 +58,6 @@ test('confirm needs a name and sets the state', () => {
 
 test('confirm refuses a path that is not a daily plan', () => {
   const dir = tmpContext();
-  assert.throws(() => confirmDaily(dir, '../x.md', 'Ravi'), /daily plan path/);
-  assert.throws(() => confirmDaily(dir, 'teams/web/daily/2026-12-28.md', 'Ravi'), /No daily plan/);
+  assert.throws(() => confirmDaily(dir, '../x.md', 'Ben'), /daily plan path/);
+  assert.throws(() => confirmDaily(dir, 'teams/web/daily/2026-12-28.md', 'Ben'), /No daily plan/);
 });

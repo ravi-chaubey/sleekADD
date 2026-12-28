@@ -53,27 +53,27 @@ test('approval needs a name and records it', () => {
   const dir = tmpContext();
   const l = addLesson(dir, input());
   assert.throws(() => approveLesson(dir, l.path, '', NOW), /name/);
-  const a = approveLesson(dir, l.path, 'Ravi', '2026-03-05T00:00:00.000Z');
+  const a = approveLesson(dir, l.path, 'Ben', '2026-03-05T00:00:00.000Z');
   assert.equal(a.state, 'approved');
   const { data } = parseFrontMatter(readFileSync(join(dir, l.path), 'utf8'));
   assert.equal(data.state, 'approved');
-  assert.equal(data.approvedBy, 'Ravi');
+  assert.equal(data.approvedBy, 'Ben');
   assert.equal(data.approvedAt, '2026-03-05T00:00:00.000Z');
-  assert.throws(() => approveLesson(dir, l.path, 'Ravi', NOW), /already approved/);
+  assert.throws(() => approveLesson(dir, l.path, 'Ben', NOW), /already approved/);
 });
 
 test('approveLesson refuses a path outside a lessons folder', () => {
   const dir = tmpContext();
-  assert.throws(() => approveLesson(dir, '../outside.md', 'Ravi', NOW), /lessons/);
-  assert.throws(() => approveLesson(dir, 'plan/goal.md', 'Ravi', NOW), /lessons/);
-  assert.throws(() => approveLesson(dir, 'teams/web/lessons/none.md', 'Ravi', NOW), /no lesson/i);
+  assert.throws(() => approveLesson(dir, '../outside.md', 'Ben', NOW), /lessons/);
+  assert.throws(() => approveLesson(dir, 'plan/goal.md', 'Ben', NOW), /lessons/);
+  assert.throws(() => approveLesson(dir, 'teams/web/lessons/none.md', 'Ben', NOW), /no lesson/i);
 });
 
 test('listLessons lists approved and waiting lessons in a fixed order', () => {
   const dir = tmpContext();
   const a = addLesson(dir, input({ team: 'web', title: 'B lesson' }));
   addLesson(dir, input({ team: 'api', title: 'A lesson' }));
-  approveLesson(dir, a.path, 'Ravi', NOW);
+  approveLesson(dir, a.path, 'Ben', NOW);
   const list = listLessons(dir);
   assert.deepEqual(list.map((l) => [l.team, l.state]), [['api', 'proposed'], ['web', 'approved']]);
   assert.equal(list[1].path, a.path);
