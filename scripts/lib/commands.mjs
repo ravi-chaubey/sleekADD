@@ -3,6 +3,11 @@ const load = (file) => () => import(new URL(`../commands/${file}.mjs`, import.me
 
 export const COMMANDS = {
   'config check': { help: 'Check .sleekadd/config.json', load: load('config-check') },
+  'contract check': { help: 'Check a contract file: contract check <file>', load: load('contract-check') },
+  'contract propose': { help: 'Write a new or changed contract (state proposed)', load: load('contract-propose') },
+  'contract accept': { help: 'A consumer team accepts a contract: --team --by', load: load('contract-accept') },
+  'contract test': { help: 'Check a real API against a contract: --base-url', load: load('contract-test') },
+  'stub serve': { help: 'Serve a contract\'s example responses on 127.0.0.1', load: load('stub-serve') },
   'plan check': { help: 'Check the plan for loops, unknown and duplicate ids', load: load('plan-check') },
   'task set-state': { help: 'Move a task to a new state (checks the rules)', load: load('task-set-state') },
   'task approve': { help: 'Record a named approval for a task', load: load('task-approve') },
@@ -22,4 +27,16 @@ export const COMMANDS = {
   health: { help: 'Check setup, hooks, branch, config and tools; exit 1 on a failure (--json)', load: load('health') },
   declutter: { help: 'Show context that is too large; --apply removes old handoffs and merged lessons', load: load('declutter') },
   'guide build': { help: 'Make the team guide from config and agent files (--write saves .sleekadd/guide.md)', load: load('guide-build') },
+  'manager claim': { help: 'Become the manager of a team: --team --session --person [--takeover]', load: load('manager-claim') },
+  'manager heartbeat': { help: 'Save the manager heartbeat: --team --session', load: load('manager-heartbeat') },
+  'manager release': { help: 'Free the team manager: --team --session', load: load('manager-release') },
+  'manager next': { help: 'Choose the next tasks to start: --team [--limit]', load: load('manager-next') },
+  'manager reconcile': { help: 'Compare running tasks with real branches: --team', load: load('manager-reconcile') },
+  'brief build': { help: 'Make a sub-agent brief for a task: <task> [--base --base-commit]', load: load('brief-build') },
+  'report check': { help: 'Check a sub-agent report (3W1H1I): --file <path>', load: load('report-check') },
+  'daily propose': { help: 'Propose the daily plan of a team: --team [--date]', load: load('daily-propose') },
+  'daily confirm': { help: 'Confirm a daily plan with a name: <path> --by', load: load('daily-confirm') },
+  'handoff save': { help: 'Check and save a handoff (--file <json>), then make status.md again', load: load('handoff-save') },
+  'context summary': { help: 'Print the short context summary for a team (--team)', load: load('context-summary') },
+  'status build': { help: "Make index.md, BOARD.md and each team's status.md again", load: load('status-build') },
 };
