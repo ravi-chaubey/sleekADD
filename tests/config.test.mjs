@@ -125,6 +125,20 @@ test('CLI help exits 0', () => {
   assert.match(r.stdout, /sleekadd/);
 });
 
+test('<command> --help prints only that command and its flags', () => {
+  let r = spawnSync(process.execPath, [CLI, 'proof', 'mask', '--help'], { encoding: 'utf8' });
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /^sleekadd proof mask: Mask secrets/);
+  assert.match(r.stdout, /--file <path>/);
+  assert.doesNotMatch(r.stdout, /config check/);
+  r = spawnSync(process.execPath, [CLI, 'help', 'task', 'set-state'], { encoding: 'utf8' });
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /^sleekadd task set-state:/);
+  assert.match(r.stdout, /--merged-by <name>/);
+  r = spawnSync(process.execPath, [CLI, '--help'], { encoding: 'utf8' });
+  assert.match(r.stdout, /config check/, 'without a command, the full help');
+});
+
 test('unsafe context branch and remote names are refused', () => {
   for (const branch of ['--force', '-f', 'refs/heads/main', 'a..b', 'main', 'master', 'x/', 'x.lock']) {
     assert.throws(() => validateConfig(defaultConfig({ ...base(), context: { branch } })), /context\.branch/, branch);

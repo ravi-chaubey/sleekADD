@@ -85,6 +85,14 @@ test('session-start prints the summary and exits 0 when the remote cannot be rea
   assert.match(r.out, /API team next step/);
 });
 
+test('session-start with no local clone says the command that makes one', () => {
+  const w = world(ROOT, { config: makeConfig() });
+  const r = runHook('session-start', { cwd: w.repo }, { SLEEKADD_HOME: join(w.t, 'empty-home') });
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /node "\$SLEEKADD_CLI" context summary/);
+  assert.doesNotMatch(r.out, /context init/);
+});
+
 test('session-start exits 0 with a broken config', () => {
   const w = world(ROOT, { withConfig: false });
   write(w.repo, '.sleekadd/config.json', '{');

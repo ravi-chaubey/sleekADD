@@ -79,3 +79,11 @@ test('listLessons lists approved and waiting lessons in a fixed order', () => {
   assert.equal(list[1].path, a.path);
   assert.deepEqual(listLessons(tmpContext()), []);
 });
+
+test('a long lesson title is cut at a word boundary in the file name', async () => {
+  const { slugify } = await import('../scripts/lib/lessons.mjs');
+  assert.equal(slugify('Always start the contract stub before building any UI'), 'always-start-the-contract-stub-before');
+  assert.equal(slugify('Use UTC'), 'use-utc');
+  assert.equal(slugify('x'.repeat(50)), 'x'.repeat(40), 'one long word is cut at 40');
+  assert.ok(slugify('Retry the token refresh once after a 401 error').length <= 40);
+});

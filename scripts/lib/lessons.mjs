@@ -9,9 +9,18 @@ import { isSafeId, listFiles, filled, toIso } from './plan.mjs';
 const LESSON_PATH = /^teams\/([a-z0-9][a-z0-9-]{0,39})\/lessons\/([a-z0-9][a-z0-9-]*)\.md$/;
 const NOT_GIVEN = 'Not given.';
 
+const SLUG_CHARS = 40;
+
+/** A file name part from a title: lower case words joined by dashes, cut at a word boundary to 40 characters. */
 export function slugify(title) {
-  const s = String(title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
-  return s || 'lesson';
+  let s = String(title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  if (s.length > SLUG_CHARS) {
+    const head = s.slice(0, SLUG_CHARS + 1);
+    const cut = head.lastIndexOf('-');
+    // One word longer than the limit is cut inside the word.
+    s = cut > 0 ? head.slice(0, cut) : s.slice(0, SLUG_CHARS);
+  }
+  return s.replace(/-+$/, '') || 'lesson';
 }
 
 function section(text) {
