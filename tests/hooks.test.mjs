@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync, mkdtempSync, renameSync } from 'node:fs';
+import { readFileSync, existsSync, mkdtempSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -90,6 +90,31 @@ test('session-start exits 0 with a broken config', () => {
   write(w.repo, '.sleekadd/config.json', '{');
   const r = runHook('session-start', { cwd: w.repo });
   assert.equal(r.code, 0);
+});
+
+test('session-start writes SLEEKADD_CLI to CLAUDE_ENV_FILE once, also with no config, and prints nothing', () => {
+  const w = world(ROOT, { withConfig: false });
+  const envDir = mkdtempSync(join(ROOT, 'env-'));
+  const envFile = join(envDir, 'env.sh');
+  writeFileSync(envFile, 'export OTHER=1\n');
+  const cli = join(PLUGIN, 'scripts', 'cli.mjs');
+  const quoted = `'${cli.replace(/'/g, "'\\''")}'`;
+  const line = `export SLEEKADD_CLI=${quoted}`;
+  for (let i = 0; i < 2; i++) {
+    const r = runHook('session-start', { cwd: w.repo }, { CLAUDE_ENV_FILE: envFile });
+    assert.equal(r.code, 0, r.err);
+    assert.equal(r.out, '');
+  }
+  const lines = readFileSync(envFile, 'utf8').split('\n');
+  assert.equal(lines[0], 'export OTHER=1');
+  assert.equal(lines.filter((l) => l === line).length, 1);
+  assert.equal(lines.filter((l) => l.includes('SLEEKADD_CLI')).length, 1);
+  const shell = spawnSync('bash', ['-c', `. '${envFile}' && printf %s "$SLEEKADD_CLI"`], { encoding: 'utf8' });
+  assert.equal(shell.stdout, cli);
+  // A file that cannot be written never fails the hook.
+  const r = runHook('session-start', { cwd: w.repo }, { CLAUDE_ENV_FILE: join(envDir, 'no', 'such', 'dir', 'env.sh') });
+  assert.equal(r.code, 0);
+  assert.equal(r.out, '');
 });
 
 // ---------- pre-bash ----------

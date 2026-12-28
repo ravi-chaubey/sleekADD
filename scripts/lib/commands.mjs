@@ -26,6 +26,8 @@ export const COMMANDS = {
   detect: { help: 'Show what the repository can answer before setup asks (--json)', load: load('detect') },
   health: { help: 'Check setup, hooks, branch, config and tools; exit 1 on a failure (--json)', load: load('health') },
   declutter: { help: 'Show context that is too large; --apply removes old handoffs and merged lessons', load: load('declutter') },
+  'scaffold plan': { help: 'Show every file setup will write: NEW, SAME or CHANGED (--answers <file>)', load: load('scaffold-plan') },
+  'scaffold write': { help: 'Write new files; replace existing ones only when named (--answers, --only, --overwrite)', load: load('scaffold-write') },
   'guide build': { help: 'Make the team guide from config and agent files (--write saves .sleekadd/guide.md)', load: load('guide-build') },
   'manager claim': { help: 'Become the manager of a team: --team --session --person [--takeover]', load: load('manager-claim') },
   'manager heartbeat': { help: 'Save the manager heartbeat: --team --session', load: load('manager-heartbeat') },

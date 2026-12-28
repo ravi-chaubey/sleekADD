@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "practices": [
+    { "id": "tdd", "name": "Tests first (TDD)", "rule": "Write a failing test for each change first, then the smallest code that makes it pass. Never weaken or delete a test to make it pass.", "fits": { "always": true } },
+    { "id": "solid", "name": "SOLID", "rule": "Give each module one reason to change and depend on small interfaces, not on concrete classes. Extend behaviour by adding code, not by editing stable code.", "fits": { "always": true } },
+    { "id": "kiss", "name": "Keep it simple (KISS)", "rule": "Choose the simplest design that meets the done criteria. Add a layer or a pattern only when a test or a real need asks for it.", "fits": { "always": true } },
+    { "id": "dry", "name": "One source for each fact (DRY)", "rule": "Keep each rule, constant and piece of logic in one place. Extract shared code when a third copy appears.", "fits": { "always": true } },
+    { "id": "yagni", "name": "Build only what is needed (YAGNI)", "rule": "Build only what the current task needs. Do not add options or hooks for a future that nobody asked for.", "fits": { "always": true } },
+    { "id": "clean-architecture", "name": "Clean architecture", "rule": "Keep business rules in a core that does not import the web framework, the database or other outer layers. Outer layers call the core through clear interfaces.", "fits": { "platforms": ["backend"], "architectures": ["monolith"] } },
+    { "id": "hexagonal", "name": "Ports and adapters (hexagonal)", "rule": "Each service keeps its domain logic behind ports, and adapters connect it to HTTP, queues and storage. A service owns its data and shares it only through its API.", "fits": { "platforms": ["backend"], "architectures": ["microservices"] } },
+    { "id": "twelve-factor", "name": "Twelve-factor app", "rule": "Read configuration from the environment, keep processes stateless and write logs to standard output. Use the same build for every environment.", "fits": { "platforms": ["backend", "web"] } },
+    { "id": "trunk-based", "name": "Trunk-based development", "rule": "Work on short-lived branches from the main branch and merge them within a few days. Keep the main branch always releasable.", "fits": { "always": true } },
+    { "id": "feature-flags", "name": "Feature flags", "rule": "Hide unfinished work behind a flag so that it can merge early. Remove a flag when its feature is fully released.", "fits": { "platforms": ["web", "backend", "ios", "android"] } },
+    { "id": "conventional-commits", "name": "Conventional commits", "rule": "Start each commit message with a type such as feat, fix, docs, test or refactor. Release notes and versions come from these messages.", "fits": { "always": true } },
+    { "id": "semver", "name": "Semantic versioning", "rule": "Version each release as major.minor.patch. A breaking change raises the major number.", "fits": { "platforms": ["cli", "library", "backend", "web", "ios", "android"] } },
+    { "id": "contract-tests", "name": "Contract tests between teams", "rule": "A team that provides an API writes the contract first, and a contract test checks the real API against it. Client teams build against the stub at once.", "fits": { "minTeams": 2 } },
+    { "id": "ci-caching-parallel", "name": "Fast CI", "rule": "Cache dependencies and build output in CI, and run independent tests in parallel. A slow check is a bug to fix.", "fits": { "always": true } },
+    { "id": "observability", "name": "Observability", "rule": "Emit structured logs, key metrics and traces for each request path. Never log secrets or personal data.", "fits": { "platforms": ["backend", "web"] } },
+    { "id": "owasp", "name": "OWASP security basics", "rule": "Check every change against the OWASP Top 10: validate input, check access on the server, keep secrets out of code and keep dependencies patched.", "fits": { "always": true } },
+    { "id": "accessibility", "name": "Accessibility", "rule": "Every screen works with a keyboard or a screen reader, has text labels and meets WCAG AA contrast. Test this for each UI change.", "fits": { "platforms": ["web", "ios", "android"] } },
+    { "id": "mobile-offline-first", "name": "Offline first", "rule": "The app shows saved data and accepts input without a network, then syncs when it is back. Handle a slow or lost network on every screen.", "fits": { "platforms": ["ios", "android"] } },
+    { "id": "mobile-small-builds", "name": "Small mobile builds", "rule": "Watch the app size and start-up time for each release. Remove unused assets and libraries.", "fits": { "platforms": ["ios", "android"] } },
+    { "id": "crash-reporting", "name": "Crash reporting", "rule": "Every release sends crash reports with symbols to one crash tool. A new top crash blocks the next release.", "fits": { "platforms": ["ios", "android"] } },
+    { "id": "small-prs", "name": "Small pull requests", "rule": "Each pull request does one thing, builds, passes its tests and is easy for a person to review. There is no fixed line limit.", "fits": { "always": true } },
+    { "id": "one-code-pattern", "name": "One code pattern", "rule": "Follow the existing structure, names and formatter of the project. When a new pattern is needed, record a decision and change this file first.", "fits": { "always": true } },
+    { "id": "docs-first", "name": "Docs first", "rule": "Answer from the project docs and update docs/okf/ in the same pull request as the code. When a doc and the code disagree, say so.", "fits": { "always": true } }
+  ]
+}
