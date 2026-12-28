@@ -1,0 +1,282 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  loadPlan, checkPlan, isReady, isHighRisk, setTaskState, approve, saveTask,
+} from '../scripts/lib/plan.mjs';
+import { tmpContext, writeJson, writeText, makeTask, planOf, config, T0 } from './helpers.mjs';
+
+const NOW = '2026-01-02T00:00:00.000Z';
+const passedQa = (commit) => [{
+  id: 'q1', criterion: 'd1', steps: 's', expected: 'e', type: 'manual', result: 'passed',
+  evidence: 'looked fine', ranBy: 'Asha', commit,
+}];
+
+// ---------- loadPlan ----------
+
+test('loadPlan reads goal, milestones, tasks and contracts', () => {
+  const dir = tmpContext();
+  writeText(dir, 'plan/goal.md', '# Ship login\n\nMore text.\n');
+  writeJson(dir, 'plan/milestones/m2.json', { id: 'm2', title: 'Second', order: 2 });
+  writeJson(dir, 'plan/milestones/m1.json', { id: 'm1', title: 'First', order: 1 });
+  writeJson(dir, 'plan/tasks/t2.json', makeTask({ id: 't2' }));
+  writeJson(dir, 'plan/tasks/t1.json', makeTask());
+  writeJson(dir, 'contracts/auth-api.json', { name: 'auth-api', state: 'agreed' });
+  const plan = loadPlan(dir);
+  assert.equal(plan.goal, 'Ship login');
+  assert.deepEqual(plan.milestones.map((m) => m.id), ['m1', 'm2']);
+  assert.deepEqual(plan.tasks.map((t) => t.id), ['t1', 't2']);
+  assert.equal(plan.contracts['auth-api'].state, 'agreed');
+});
+
+test('loadPlan of an empty folder gives an empty plan', () => {
+  assert.deepEqual(loadPlan(tmpContext()), { goal: '', milestones: [], tasks: [], contracts: {} });
+});
+
+test('loadPlan names a file with bad JSON', () => {
+  const dir = tmpContext();
+  writeText(dir, 'plan/tasks/t1.json', '{ nope');
+  assert.throws(() => loadPlan(dir), /plan\/tasks\/t1\.json/);
+});
+
+// ---------- checkPlan ----------
+
+test('a valid plan has no problems', () => {
+  const plan = planOf([makeTask(), makeTask({ id: 't2', dependsOn: ['t1', 'contract:auth-api'] })],
+    { 'auth-api': { name: 'auth-api', state: 'proposed' } }, [{ id: 'm1', title: 'M', order: 1 }]);
+  assert.deepEqual(checkPlan(plan), []);
+});
+
+test('a dependency loop is refused and named', () => {
+  const plan = planOf([
+    makeTask({ id: 'a', dependsOn: ['b'] }),
+    makeTask({ id: 'b', dependsOn: ['c'] }),
+    makeTask({ id: 'c', dependsOn: ['a'] }),
+  ]);
+  const problems = checkPlan(plan);
+  assert.equal(problems.filter((p) => /loop/.test(p)).length, 1);
+  assert.match(problems.join('\n'), /dependency loop: a -> b -> c -> a/);
+});
+
+test('a task that depends on itself is a loop', () => {
+  assert.match(checkPlan(planOf([makeTask({ id: 'a', dependsOn: ['a'] })])).join('\n'), /loop: a -> a/);
+});
+
+test('an unknown dependency and an unknown contract are refused', () => {
+  const problems = checkPlan(planOf([makeTask({ dependsOn: ['ghost', 'contract:nope'] })])).join('\n');
+  assert.match(problems, /t1.*unknown dependency "ghost"/);
+  assert.match(problems, /t1.*unknown contract "nope"/);
+});
+
+test('duplicate and unsafe ids are refused', () => {
+  const problems = checkPlan(planOf([makeTask(), makeTask(), makeTask({ id: '../x' })])).join('\n');
+  assert.match(problems, /duplicate task id "t1"/);
+  assert.match(problems, /task id "\.\.\/x"/);
+});
+
+test('a QA case for an unknown done criterion is a problem', () => {
+  const t = makeTask();
+  t.qa[0].criterion = 'd9';
+  assert.match(checkPlan(planOf([t])).join('\n'), /q1 checks unknown done criterion "d9"/);
+});
+
+// ---------- isReady ----------
+
+test('a complete task is ready', () => {
+  assert.deepEqual(isReady(makeTask(), planOf([makeTask()]), config()), { ready: true, missing: [] });
+});
+
+test('a task without an owner is not ready and the message names the gap', () => {
+  const t = makeTask({ owner: '' });
+  const r = isReady(t, planOf([t]), config());
+  assert.equal(r.ready, false);
+  assert.match(r.missing.join('\n'), /owner/);
+});
+
+test('a task without a done criterion is not ready', () => {
+  const t = makeTask({ doneCriteria: [], qa: [] });
+  const r = isReady(t, planOf([t]));
+  assert.equal(r.ready, false);
+  assert.match(r.missing.join('\n'), /done criteri/);
+});
+
+test('a done criterion without a QA case is not ready and is named', () => {
+  const t = makeTask({ doneCriteria: [{ id: 'd1', text: 'a' }, { id: 'd2', text: 'b' }] });
+  const r = isReady(t, planOf([t]));
+  assert.equal(r.ready, false);
+  assert.deepEqual(r.missing, ['done criterion d2 has no QA case']);
+});
+
+test('each other gap is named', () => {
+  const t = makeTask({ team: '', result: ' ', risk: 'huge', dependsOn: undefined });
+  const msg = isReady(t, planOf([t])).missing.join('\n');
+  assert.match(msg, /team/);
+  assert.match(msg, /result/);
+  assert.match(msg, /risk/);
+  assert.match(msg, /dependsOn/);
+});
+
+test('a team that is not in config is named', () => {
+  const t = makeTask({ team: 'ios' });
+  assert.match(isReady(t, planOf([t]), config()).missing.join('\n'), /team "ios" is not in config/);
+});
+
+test('a dependency that is not done keeps a task from ready', () => {
+  const dep = makeTask({ id: 't0', state: 'building' });
+  const t = makeTask({ dependsOn: ['t0'] });
+  assert.match(isReady(t, planOf([dep, t])).missing.join('\n'), /dependency t0 is not done \(state building\)/);
+  assert.equal(isReady(t, planOf([{ ...dep, state: 'done' }, t])).ready, true);
+});
+
+test('a contract dependency is met only when the contract is agreed', () => {
+  const t = makeTask({ dependsOn: ['contract:auth-api'] });
+  const proposed = isReady(t, planOf([t], { 'auth-api': { name: 'auth-api', state: 'proposed' } }));
+  assert.equal(proposed.ready, false);
+  assert.match(proposed.missing.join('\n'), /contract auth-api is not agreed \(state proposed\)/);
+  const missing = isReady(t, planOf([t]));
+  assert.match(missing.missing.join('\n'), /contract auth-api is unknown/);
+  assert.equal(isReady(t, planOf([t], { 'auth-api': { name: 'auth-api', state: 'agreed' } })).ready, true);
+});
+
+// ---------- high risk ----------
+
+test('risk high or files in a risk area make a task high risk', () => {
+  assert.equal(isHighRisk(makeTask({ risk: 'high' }), config()), true);
+  assert.equal(isHighRisk(makeTask({ files: ['src/auth/token.js'] }), config()), true);
+  assert.equal(isHighRisk(makeTask({ files: ['./src/auth'] }), config()), true);
+  assert.equal(isHighRisk(makeTask({ files: ['src/'] }), config()), true, 'a folder that holds a risk area');
+  assert.equal(isHighRisk(makeTask({ files: ['src/authx/a.js'] }), config()), false);
+  assert.equal(isHighRisk(makeTask(), config()), false);
+  assert.equal(isHighRisk(makeTask({ files: ['lib/a'] }), config({ riskAreas: ['lib/'] })), true, 'plain string risk areas');
+});
+
+// ---------- setTaskState ----------
+
+test('planned -> ready is refused when the task is not ready, and names the gap', () => {
+  const t = makeTask({ owner: '' });
+  assert.throws(() => setTaskState(t, 'ready', { by: 'Ravi', now: NOW, plan: planOf([t]) }), /owner/);
+});
+
+test('planned -> ready -> building -> verifying works and appends history', () => {
+  const t0 = makeTask();
+  const t1 = setTaskState(t0, 'ready', { by: 'Ravi', now: NOW, plan: planOf([t0]), config: config() });
+  const t2 = setTaskState(t1, 'building', { by: 'Dev', now: NOW });
+  const t3 = setTaskState(t2, 'verifying', { by: 'Dev', now: NOW });
+  assert.equal(t3.state, 'verifying');
+  assert.deepEqual(t3.history.map((h) => h.state), ['planned', 'ready', 'building', 'verifying']);
+  assert.deepEqual(t3.history[1], { state: 'ready', at: NOW, by: 'Ravi' });
+  assert.equal(t0.state, 'planned', 'input is not changed');
+  assert.equal(t0.history.length, 1, 'input history is not changed');
+  assert.equal(setTaskState(t3, 'building', { by: 'Dev', now: NOW }).state, 'building');
+});
+
+test('a state change needs a name', () => {
+  assert.throws(() => setTaskState(makeTask({ state: 'ready' }), 'building', { now: NOW }), /name/);
+});
+
+test('invalid transitions are refused', () => {
+  assert.throws(() => setTaskState(makeTask({ state: 'planned' }), 'building', { by: 'X', now: NOW }), /planned -> building/);
+  assert.throws(() => setTaskState(makeTask({ state: 'building' }), 'done', { by: 'X', now: NOW }), /building -> done/);
+  assert.throws(() => setTaskState(makeTask({ state: 'done' }), 'blocked', { by: 'X', now: NOW, reason: 'r', unblockBy: 'u' }), /done/);
+  assert.throws(() => setTaskState(makeTask(), 'flying', { by: 'X', now: NOW }), /unknown state/);
+});
+
+test('blocked needs a reason and who can unblock, and returns to the previous state', () => {
+  const t = makeTask({ state: 'building' });
+  assert.throws(() => setTaskState(t, 'blocked', { by: 'Dev', now: NOW, unblockBy: 'Ravi' }), /reason/);
+  assert.throws(() => setTaskState(t, 'blocked', { by: 'Dev', now: NOW, reason: 'No API key' }), /unblock/);
+  const b = setTaskState(t, 'blocked', { by: 'Dev', now: NOW, reason: 'No API key', unblockBy: 'Ravi' });
+  assert.equal(b.state, 'blocked');
+  assert.deepEqual(b.blocked, { reason: 'No API key', unblockBy: 'Ravi', by: 'Dev', at: NOW, from: 'building' });
+  assert.equal(b.history.at(-1).reason, 'No API key');
+  assert.throws(() => setTaskState(b, 'verifying', { by: 'Ravi', now: NOW }), /previous state building/);
+  const back = setTaskState(b, 'building', { by: 'Ravi', now: NOW });
+  assert.equal(back.state, 'building');
+  assert.equal(back.blocked, null);
+});
+
+test('done is refused with an unrun QA case', () => {
+  const t = makeTask({ state: 'verifying', commit: 'abc1234' });
+  assert.throws(() => setTaskState(t, 'done', { by: 'Ravi', now: NOW }), /q1.*not run/);
+});
+
+test('done is refused with a failed QA case', () => {
+  const qa = passedQa('abc1234');
+  qa[0].result = 'failed';
+  const t = makeTask({ state: 'verifying', commit: 'abc1234', qa });
+  assert.throws(() => setTaskState(t, 'done', { by: 'Ravi', now: NOW }), /q1.*failed/);
+});
+
+test('done is refused when a pass belongs to an older commit', () => {
+  const t = makeTask({ state: 'verifying', commit: 'def5678', qa: passedQa('abc1234') });
+  assert.throws(() => setTaskState(t, 'done', { by: 'Ravi', now: NOW }), /q1.*commit abc1234.*def5678/);
+});
+
+test('done is refused for a task without a commit or without QA cases', () => {
+  assert.throws(() => setTaskState(makeTask({ state: 'verifying', qa: passedQa(null) }), 'done', { by: 'R', now: NOW }), /commit/);
+  assert.throws(() => setTaskState(makeTask({ state: 'verifying', commit: 'abc1234', qa: [] }), 'done', { by: 'R', now: NOW }), /QA case/);
+});
+
+test('done works when every QA case passed for the current commit', () => {
+  const t = makeTask({ state: 'verifying', commit: 'abc1234', qa: passedQa('abc1234') });
+  const d = setTaskState(t, 'done', { by: 'Ravi', now: NOW, config: config() });
+  assert.equal(d.state, 'done');
+});
+
+test('done is refused for a high-risk task without a highRisk approval', () => {
+  const t = makeTask({ state: 'verifying', commit: 'abc1234', qa: passedQa('abc1234'), risk: 'high' });
+  assert.throws(() => setTaskState(t, 'done', { by: 'Ravi', now: NOW, config: config() }), /highRisk approval/);
+  const viaArea = makeTask({ state: 'verifying', commit: 'abc1234', qa: passedQa('abc1234'), files: ['src/auth/x.js'] });
+  assert.throws(() => setTaskState(viaArea, 'done', { by: 'Ravi', now: NOW, config: config() }), /highRisk approval/);
+  const ok = approve(t, 'highRisk', 'Ravi', NOW);
+  assert.equal(setTaskState(ok, 'done', { by: 'Ravi', now: NOW, config: config() }).state, 'done');
+});
+
+test('done checks gate evidence for automated cases when evidenceFor is given', () => {
+  const qa = passedQa('abc1234');
+  qa[0].type = 'automated';
+  const t = makeTask({ state: 'verifying', commit: 'abc1234', qa });
+  assert.throws(() => setTaskState(t, 'done', { by: 'R', now: NOW, evidenceFor: () => null }), /gate evidence/);
+  assert.throws(() => setTaskState(t, 'done', { by: 'R', now: NOW, evidenceFor: () => ({ commit: 'abc1234', passed: false }) }), /gate evidence/);
+  const d = setTaskState(t, 'done', { by: 'R', now: NOW, evidenceFor: (c) => ({ commit: c, passed: true, clean: true }) });
+  assert.equal(d.state, 'done');
+});
+
+// ---------- approve ----------
+
+test('approve needs a name and a known kind, and does not change the input', () => {
+  const t = makeTask();
+  assert.throws(() => approve(t, 'highRisk', '', NOW), /name/);
+  assert.throws(() => approve(t, 'highRisk', '   ', NOW), /name/);
+  assert.throws(() => approve(t, 'vibes', 'Ravi', NOW), /kind/);
+  const a = approve(t, 'design', 'Ravi', NOW);
+  assert.deepEqual(a.approvals, [{ kind: 'design', by: 'Ravi', at: NOW }]);
+  assert.deepEqual(t.approvals, []);
+});
+
+// ---------- saveTask ----------
+
+test('saveTask writes the task deterministically in a fixed key order', () => {
+  const dir = tmpContext();
+  const t = makeTask();
+  const shuffled = Object.fromEntries(Object.entries(t).reverse());
+  const file = saveTask(dir, shuffled);
+  assert.equal(file, join(dir, 'plan', 'tasks', 't1.json'));
+  const first = readFileSync(file, 'utf8');
+  saveTask(dir, t);
+  assert.equal(readFileSync(file, 'utf8'), first);
+  assert.ok(first.endsWith('}\n'));
+  assert.deepEqual(Object.keys(JSON.parse(first)).slice(0, 3), ['id', 'title', 'milestone']);
+  assert.deepEqual(JSON.parse(first), t);
+  assert.deepEqual(loadPlan(dir).tasks, [t]);
+});
+
+test('saveTask refuses an unsafe id', () => {
+  assert.throws(() => saveTask(tmpContext(), makeTask({ id: '../../etc' })), /task id/);
+});
+
+test('history time defaults are ISO strings', () => {
+  const t = setTaskState(makeTask({ state: 'ready' }), 'building', { by: 'Dev', now: new Date(T0) });
+  assert.equal(t.history.at(-1).at, T0);
+});
