@@ -25,7 +25,9 @@ Commands: run sleekADD commands as `node "$SLEEKADD_CLI" <command>` (the plugin 
 
 ## Test rules
 
-- Run the gate: `sleekadd gate run`. It runs typecheck, lint, test and build from `.sleekadd/config.json`.
+- Check out the pull request commit, then run the gate: `sleekadd gate run`. It runs typecheck, lint, test and build
+  from `.sleekadd/config.json`, saves the evidence for that commit and shares a copy on the context branch.
+  The manager reads it with `sleekadd gate show --commit <commit>` and does not run it again.
 - Report real results only: each command, its exit code, its duration and the commit.
 - For a failure, give the failing test names and the shortest useful part of the log. Mask it with `sleekadd proof mask`.
 - If a command is missing or the tree is not clean, say so. Do not guess a result.

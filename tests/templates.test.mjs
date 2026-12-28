@@ -157,3 +157,20 @@ test('the dry rule extracts shared code at the third copy', () => {
   const dry = JSON.parse(read('practices/catalog.json')).practices.find((p) => p.id === 'dry');
   assert.ok(dry.rule.includes('Extract shared code when a third copy appears.'));
 });
+
+test('the final judge states the pass rule plainly', () => {
+  const j = read('agents/final-judge.md');
+  assert.match(j, /\*\*Fail\*\* when any confirmed finding breaks a done criterion/);
+  assert.match(j, /\*\*Fail\*\* when any confirmed finding is high severity/);
+  assert.match(j, /\*\*Pass with notes\*\* when every confirmed finding is low severity and breaks no done criterion/);
+});
+
+test('the manager and test runner agree on the gate: the test runner runs it, the manager reads it', () => {
+  assert.match(read('agents/test-runner.md'), /sleekadd gate show --commit/);
+  const m = read('agents/manager.md');
+  assert.match(m, /test runner runs the real tests with `sleekadd gate run`/);
+  assert.match(m, /Do not run the gate yourself/);
+  assert.match(m, /--merged-by <name>/);
+  assert.match(m, /--state building --branch <task branch>/);
+  assert.match(read('agents/developer.md'), /no UI change/);
+});

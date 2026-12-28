@@ -162,3 +162,25 @@ test('the README command table matches the command reference, row by row', () =>
   const rows = [...readme.matchAll(/^\| `(\/sleekadd:[a-z]+)` \| (.+?) \| (.+?) \|$/gm)].map((m) => ({ command: m[1], when: m[2], what: m[3] }));
   assert.deepEqual(rows, COMMAND_REFERENCE.map((c) => ({ command: c.command, when: c.when, what: c.what })));
 });
+
+test('manage and verify agree on the gate, the merge and the fail round', () => {
+  for (const n of ['manage', 'verify']) {
+    const text = read(skillFile(n));
+    assert.match(text, /`test-runner`[^\n]*gate run/, `${n}: the test runner runs the gate`);
+    assert.match(text, /gate show --commit <hash>/, `${n}: the evidence is read with gate show`);
+    assert.doesNotMatch(text, /developer's `gate run`/, `${n}: the manager does not rely on the developer's run`);
+    assert.match(text, /--state done --by <name> --merged-by <name>|--state done --by manager --merged-by <name>/, `${n}: done names who merged`);
+    assert.match(text, /--state building --by \S+ --branch <task branch>/, `${n}: a fail round keeps the task branch`);
+    assert.match(text, /new commit/, `${n}: a lower compliance count needs a re-review`);
+  }
+  assert.match(read(skillFile('board')), /no GitHub host/);
+  assert.match(read(skillFile('build')), /no UI change/);
+  assert.match(read(skillFile('declutter')), /\.sleekadd\/guide\.md/);
+  assert.doesNotMatch(read(skillFile('declutter')), /session start summary/);
+});
+
+test('the README says that typed names cannot prove who a person is', () => {
+  const readme = read(join(ROOT, 'README.md'));
+  assert.match(readme, /cannot check who a person is/);
+  assert.match(readme, /required reviews/);
+});

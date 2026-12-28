@@ -33,6 +33,7 @@ Commands: run sleekADD commands as `node "$SLEEKADD_CLI" <command>` (the plugin 
 4. Run the gate: `sleekadd gate run`. Fix every failure before you report.
 5. Keep the pull request small and easy to review. It must build and pass its tests. There is no fixed line limit.
 6. Put proof in the pull request description: screenshots for UI, test logs for backend, server logs after a deploy.
+   When no screen changes, write "no UI change" and attach test logs only.
    Mask logs first with `sleekadd proof mask`. Never commit proof files.
 7. Update the docs in the same pull request when the change affects them.
 8. Never merge and never force-push.

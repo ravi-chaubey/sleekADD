@@ -19,7 +19,10 @@ and the checks. Your agents then write the code inside that framework. One insta
 - **A context branch** in your own repository (`sleekadd/context`) for plans, decisions, handoffs, lessons and
   team status. Each team writes only its own folder and reads the others.
 - **A board** (`BOARD.md`) made from those files: progress, blocked work, QA results, handoffs, lessons and the four
-  DORA speed metrics.
+  DORA speed metrics. Version 1 has no deploy data per change, so lead time is "task start to done".
+- **Shared state at once:** claims, task states, approvals, QA results, lessons and gate evidence are pushed to the
+  context branch when they change. With no network, the change stays local and one warning says to run
+  `context sync` later.
 - **Clear handoffs** with fixed fields, so a person or team can continue work without a call.
 - **Contract first:** a client team builds against a stub API while the provider team builds the real one.
 - **Hooks** that load a short summary at session start and block pushes to main, force-pushes and commits with a
@@ -129,13 +132,15 @@ their models. `/sleekadd:adjust` keeps it up to date.
 3. The developer writes tests first, then code. It runs the app locally, runs the gate (your typecheck, lint, test
    and build commands), and opens a pull request with proof in the description: screenshots for UI, test logs for
    backend, server logs after a deploy. Proof is never committed, and logs are masked first.
-4. The manager reads the gate evidence that the developer saved; it does not run the gate again. The test runner
-   runs the real tests. Fresh reviewer judges (correctness, security, maintainability, and any compliance packs)
+4. The test runner runs the real tests with the gate on the pull request commit. The gate saves its evidence and a
+   copy on the context branch, so any clone can read it. The manager reads that evidence; it does not run the gate
+   again. Fresh reviewer judges (correctness, security, maintainability, and any compliance packs)
    review the change. The final judge decides. One proven bug is enough to send it back.
 5. A high compliance finding waits for a named person: the task cannot be done until that person records a
-   compliance approval.
+   compliance approval for the current commit. A new finding on a later commit needs a new decision.
 6. After a pass, the manager asks you to merge the pull request. sleekADD never merges. A task is done only after
-   QA passes and you confirm the merge.
+   QA passes and a named person confirms the merge (`--merged-by`). The board shows who confirmed it, and lists
+   verified tasks that wait for a merge.
 7. After three failed rounds, or for a design approval, a high-risk change or a release, the manager asks a person
    with a choice prompt. Silence or an agent's report is never approval.
 8. The board updates after every state change, QA result, approval and handoff. It shows each task's branch and
@@ -188,6 +193,8 @@ A hook stays silent and succeeds when Node, the config, git or the network is mi
 - Secret checks reduce risk. They do not promise that no secret can pass.
 - A plugin runs on each person's machine, so it guides but cannot fully enforce. Turn on branch protection and
   required CI checks in your git host.
+- Approver and merge names (`--by`, `--merged-by`) are typed text. The plugin cannot check who a person is. For real
+  control, use branch protection and required reviews in your git host.
 - Known limits in version 1: contracts cover HTTP APIs only (for an in-process module, the provider task goes
   first, or the client codes against a function signature agreed in the task file). One handoff covers one task.
 - No telemetry. sleekADD makes no network calls except git to your remote, and an optional read-only `gh` check of
