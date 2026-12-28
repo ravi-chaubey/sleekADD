@@ -27,7 +27,7 @@ test('manager claim, heartbeat, next and release work through the CLI', () => {
   const dir = tmpContext();
   writeJson(dir, 'plan/tasks/a.json', makeTask({ id: 'a', state: 'ready', files: ['src/a/'] }));
   writeJson(dir, 'plan/tasks/b.json', makeTask({ id: 'b', state: 'ready', files: ['src/a/b.js'] }));
-  let r = cli('manager', 'claim', '--team', 'web', '--session', 's1', '--person', 'Ravi', '--context', dir);
+  let r = cli('manager', 'claim', '--team', 'web', '--session', 's1', '--person', 'Ben', '--context', dir);
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /s1/);
   r = cli('manager', 'claim', '--team', 'web', '--session', 's2', '--person', 'Mia', '--context', dir);
@@ -94,7 +94,7 @@ test('daily propose and confirm work through the CLI', () => {
   r = cli('daily', 'confirm', path, '--context', dir);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /--by/);
-  r = cli('daily', 'confirm', path, '--by', 'Ravi', '--context', dir);
+  r = cli('daily', 'confirm', path, '--by', 'Ben', '--context', dir);
   assert.equal(r.status, 0, r.stderr);
   assert.match(readFileSync(join(dir, path), 'utf8'), /state: confirmed/);
 });

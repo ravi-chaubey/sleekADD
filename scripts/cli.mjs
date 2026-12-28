@@ -75,4 +75,8 @@ function isMainModule() {
   }
 }
 const isMain = isMainModule();
-if (isMain) main().then((code) => { process.exitCode = code; });
+if (isMain) {
+  // A closed pipe (for example `| head`) is not an error for the person.
+  process.stdout.on('error', (e) => { if (e && e.code === 'EPIPE') process.exit(0); else throw e; });
+  main().then((code) => { process.exitCode = code; });
+}

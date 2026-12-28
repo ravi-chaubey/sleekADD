@@ -57,7 +57,7 @@ Use only these top-level keys; `scaffold plan` refuses others. Leave a key out f
 
 ```json
 {"project": {"name": "Shop"}, "teams": [{"id": "web", "name": "Web"}],
- "commands": {"test": "npm test"}, "approvers": {"design": "Asha", "highRisk": "Ravi", "release": "Ravi"},
+ "commands": {"test": "npm test"}, "approvers": {"design": "Asha", "highRisk": "Ben", "release": "Ben"},
  "release": {"gitops": false, "pipeline": "GitHub Actions", "secretStore": "Vault"},
  "communication": {"medium": "Slack", "connections": ["GitHub"]}, "knowledge": {"share": true},
  "architecture": "monolith", "domain": "health", "regions": ["US"], "public": false}

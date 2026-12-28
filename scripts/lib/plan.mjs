@@ -58,7 +58,10 @@ export function contractState(contract) {
   if (!isObject(contract)) return 'proposed';
   const { version, consumers, acceptedBy } = contract;
   if (version === undefined || version === null || !Array.isArray(consumers) || consumers.length === 0) return 'proposed';
-  const accepted = list(acceptedBy).filter(isObject);
+  // contracts/<name>.json keeps acceptedBy as a map { team: { by, at, version } } (see contract.mjs).
+  const accepted = isObject(acceptedBy)
+    ? Object.entries(acceptedBy).filter(([, a]) => isObject(a)).map(([team, a]) => ({ ...a, team }))
+    : list(acceptedBy).filter(isObject);
   const all = consumers.every((team) => accepted.some((a) => a.team === team && a.version === version));
   return all ? 'agreed' : 'proposed';
 }

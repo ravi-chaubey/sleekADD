@@ -18,7 +18,7 @@ function fullContext() {
   writeJson(dir, 'plan/tasks/t1.json', makeTask({ id: 't1', state: 'done', commit: 'abc1234', qa: passed('abc1234') }));
   writeJson(dir, 'plan/tasks/t2.json', makeTask({ id: 't2', state: 'verifying', commit: 'abc1234', qa: passed('abc1234') }));
   writeJson(dir, 'plan/tasks/t3.json', makeTask({
-    id: 't3', state: 'blocked', owner: 'Ben', blocked: { reason: 'No API key', unblockBy: 'Ravi', by: 'Ben', at: NOW, from: 'building' },
+    id: 't3', state: 'blocked', owner: 'Ben', blocked: { reason: 'No API key', unblockBy: 'Ben', by: 'Ben', at: NOW, from: 'building' },
   }));
   const failed = passed('abc1234');
   failed[0].result = 'failed';
@@ -34,9 +34,9 @@ function fullContext() {
   writeText(dir, 'decisions/2026-01-03-use-postgres.md', '# Use PostgreSQL\n\nBecause.\n');
   writeText(dir, 'decisions/2026-01-01-monolith-first.md', 'Intro\n# Monolith first\n');
   const l = addLesson(dir, { team: 'web', title: 'Approved one', rule: 'Rule A', by: 'Asha', now: NOW });
-  approveLesson(dir, l.path, 'Ravi', NOW);
+  approveLesson(dir, l.path, 'Ben', NOW);
   addLesson(dir, { team: 'web', title: 'Waiting one', rule: 'Rule B', by: 'Asha', now: NOW });
-  writeJson(dir, 'releases/r1.json', { id: 'r1', at: '2026-01-30T00:00:00.000Z', version: '1.0.0', result: 'ok', by: 'Ravi', notes: '' });
+  writeJson(dir, 'releases/r1.json', { id: 'r1', at: '2026-01-30T00:00:00.000Z', version: '1.0.0', result: 'ok', by: 'Ben', notes: '' });
   return dir;
 }
 
@@ -70,9 +70,9 @@ test('progress counts finished tasks only, per milestone', () => {
 
 test('needs attention lists blocked tasks, failed QA and waiting high-risk approvals with a person', () => {
   const data = buildBoardData(fullContext(), { now: NOW, config: config() });
-  assert.deepEqual(data.needsAttention.blocked, [{ task: 't3', title: 'Login page', owner: 'Ben', reason: 'No API key', unblockBy: 'Ravi' }]);
+  assert.deepEqual(data.needsAttention.blocked, [{ task: 't3', title: 'Login page', owner: 'Ben', reason: 'No API key', unblockBy: 'Ben' }]);
   assert.deepEqual(data.needsAttention.failedQa, [{ task: 't4', case: 'q1', owner: 'Cy', commit: 'abc1234' }]);
-  assert.deepEqual(data.needsAttention.waitingApprovals, [{ task: 't5', title: 'Login page', kind: 'highRisk', approver: 'Ravi' }]);
+  assert.deepEqual(data.needsAttention.waitingApprovals, [{ task: 't5', title: 'Login page', kind: 'highRisk', approver: 'Ben' }]);
 });
 
 test('tasks are grouped by state, team and owner', () => {

@@ -17,7 +17,7 @@ function handoff(dir, team, task, date, nextStep, status = 'complete') {
 
 function lesson(dir, id, title, rule, state = 'approved', approvedAt = '2026-12-01T00:00:00.000Z') {
   writeText(dir, `teams/web/lessons/${id}.md`, `---\nid: ${id}\nteam: web\nstate: ${state}\ntitle: ${title}\nrule: ${JSON.stringify(rule)}\n`
-    + `by: Asha\ndate: 2026-12-01\napprovedBy: Ravi\napprovedAt: "${approvedAt}"\n---\n\n## What\n\nx\n`);
+    + `by: Asha\ndate: 2026-12-01\napprovedBy: Ben\napprovedAt: "${approvedAt}"\n---\n\n## What\n\nx\n`);
 }
 
 function sample() {

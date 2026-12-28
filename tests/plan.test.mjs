@@ -213,17 +213,17 @@ test('the repo root and absolute paths are high risk for a risk area', () => {
 
 test('planned -> ready is refused when the task is not ready, and names the gap', () => {
   const t = makeTask({ owner: '' });
-  assert.throws(() => setTaskState(t, 'ready', { by: 'Ravi', now: NOW, plan: planOf([t]) }), /owner/);
+  assert.throws(() => setTaskState(t, 'ready', { by: 'Ben', now: NOW, plan: planOf([t]) }), /owner/);
 });
 
 test('planned -> ready -> building -> verifying works and appends history', () => {
   const t0 = makeTask();
-  const t1 = setTaskState(t0, 'ready', { by: 'Ravi', now: NOW, plan: planOf([t0]), config: config() });
+  const t1 = setTaskState(t0, 'ready', { by: 'Ben', now: NOW, plan: planOf([t0]), config: config() });
   const t2 = setTaskState(t1, 'building', { by: 'Dev', now: NOW });
   const t3 = setTaskState(t2, 'verifying', { by: 'Dev', now: NOW });
   assert.equal(t3.state, 'verifying');
   assert.deepEqual(t3.history.map((h) => h.state), ['planned', 'ready', 'building', 'verifying']);
-  assert.deepEqual(t3.history[1], { state: 'ready', at: NOW, by: 'Ravi' });
+  assert.deepEqual(t3.history[1], { state: 'ready', at: NOW, by: 'Ben' });
   assert.equal(t0.state, 'planned', 'input is not changed');
   assert.equal(t0.history.length, 1, 'input history is not changed');
   assert.equal(setTaskState(t3, 'building', { by: 'Dev', now: NOW }).state, 'building');
@@ -231,11 +231,11 @@ test('planned -> ready -> building -> verifying works and appends history', () =
 
 test('done -> building reopens a task only with a reason', () => {
   const t = makeTask({ state: 'done', commit: 'abc1234', qa: passedQa('abc1234') });
-  assert.throws(() => setTaskState(t, 'building', { by: 'Ravi', now: NOW }), /reason/);
-  const r = setTaskState(t, 'building', { by: 'Ravi', now: NOW, reason: 'Bug found in review' });
+  assert.throws(() => setTaskState(t, 'building', { by: 'Ben', now: NOW }), /reason/);
+  const r = setTaskState(t, 'building', { by: 'Ben', now: NOW, reason: 'Bug found in review' });
   assert.equal(r.state, 'building');
-  assert.deepEqual(r.history.at(-1), { state: 'building', at: NOW, by: 'Ravi', reason: 'Bug found in review' });
-  assert.throws(() => setTaskState(t, 'verifying', { by: 'Ravi', now: NOW, reason: 'x' }), /done -> verifying/);
+  assert.deepEqual(r.history.at(-1), { state: 'building', at: NOW, by: 'Ben', reason: 'Bug found in review' });
+  assert.throws(() => setTaskState(t, 'verifying', { by: 'Ben', now: NOW, reason: 'x' }), /done -> verifying/);
 });
 
 test('a state change needs a name', () => {
@@ -251,33 +251,33 @@ test('invalid transitions are refused', () => {
 
 test('blocked needs a reason and who can unblock, and returns to the previous state', () => {
   const t = makeTask({ state: 'building' });
-  assert.throws(() => setTaskState(t, 'blocked', { by: 'Dev', now: NOW, unblockBy: 'Ravi' }), /reason/);
+  assert.throws(() => setTaskState(t, 'blocked', { by: 'Dev', now: NOW, unblockBy: 'Ben' }), /reason/);
   assert.throws(() => setTaskState(t, 'blocked', { by: 'Dev', now: NOW, reason: 'No API key' }), /unblock/);
-  const b = setTaskState(t, 'blocked', { by: 'Dev', now: NOW, reason: 'No API key', unblockBy: 'Ravi' });
+  const b = setTaskState(t, 'blocked', { by: 'Dev', now: NOW, reason: 'No API key', unblockBy: 'Ben' });
   assert.equal(b.state, 'blocked');
-  assert.deepEqual(b.blocked, { reason: 'No API key', unblockBy: 'Ravi', by: 'Dev', at: NOW, from: 'building' });
+  assert.deepEqual(b.blocked, { reason: 'No API key', unblockBy: 'Ben', by: 'Dev', at: NOW, from: 'building' });
   assert.equal(b.history.at(-1).reason, 'No API key');
-  assert.throws(() => setTaskState(b, 'verifying', { by: 'Ravi', now: NOW }), /previous state building/);
-  const back = setTaskState(b, 'building', { by: 'Ravi', now: NOW });
+  assert.throws(() => setTaskState(b, 'verifying', { by: 'Ben', now: NOW }), /previous state building/);
+  const back = setTaskState(b, 'building', { by: 'Ben', now: NOW });
   assert.equal(back.state, 'building');
   assert.equal(back.blocked, null);
 });
 
 test('done is refused with an unrun QA case', () => {
   const t = makeTask({ state: 'verifying', commit: 'abc1234' });
-  assert.throws(() => setTaskState(t, 'done', { by: 'Ravi', now: NOW }), /q1.*not run/);
+  assert.throws(() => setTaskState(t, 'done', { by: 'Ben', now: NOW }), /q1.*not run/);
 });
 
 test('done is refused with a failed QA case', () => {
   const qa = passedQa('abc1234');
   qa[0].result = 'failed';
   const t = makeTask({ state: 'verifying', commit: 'abc1234', qa });
-  assert.throws(() => setTaskState(t, 'done', { by: 'Ravi', now: NOW }), /q1.*failed/);
+  assert.throws(() => setTaskState(t, 'done', { by: 'Ben', now: NOW }), /q1.*failed/);
 });
 
 test('done is refused when a pass belongs to an older commit', () => {
   const t = makeTask({ state: 'verifying', commit: 'def5678', qa: passedQa('abc1234') });
-  assert.throws(() => setTaskState(t, 'done', { by: 'Ravi', now: NOW }), /q1.*commit abc1234.*def5678/);
+  assert.throws(() => setTaskState(t, 'done', { by: 'Ben', now: NOW }), /q1.*commit abc1234.*def5678/);
 });
 
 test('done is refused for a task without a commit or without QA cases', () => {
@@ -287,17 +287,17 @@ test('done is refused for a task without a commit or without QA cases', () => {
 
 test('done works when every QA case passed for the current commit', () => {
   const t = makeTask({ state: 'verifying', commit: 'abc1234', qa: passedQa('abc1234') });
-  const d = setTaskState(t, 'done', { by: 'Ravi', now: NOW, config: config() });
+  const d = setTaskState(t, 'done', { by: 'Ben', now: NOW, config: config() });
   assert.equal(d.state, 'done');
 });
 
 test('done is refused for a high-risk task without a highRisk approval', () => {
   const t = makeTask({ state: 'verifying', commit: 'abc1234', qa: passedQa('abc1234'), risk: 'high' });
-  assert.throws(() => setTaskState(t, 'done', { by: 'Ravi', now: NOW, config: config() }), /highRisk approval/);
+  assert.throws(() => setTaskState(t, 'done', { by: 'Ben', now: NOW, config: config() }), /highRisk approval/);
   const viaArea = makeTask({ state: 'verifying', commit: 'abc1234', qa: passedQa('abc1234'), files: ['src/auth/x.js'] });
-  assert.throws(() => setTaskState(viaArea, 'done', { by: 'Ravi', now: NOW, config: config() }), /highRisk approval/);
-  const ok = approve(t, 'highRisk', 'Ravi', NOW);
-  assert.equal(setTaskState(ok, 'done', { by: 'Ravi', now: NOW, config: config() }).state, 'done');
+  assert.throws(() => setTaskState(viaArea, 'done', { by: 'Ben', now: NOW, config: config() }), /highRisk approval/);
+  const ok = approve(t, 'highRisk', 'Ben', NOW);
+  assert.equal(setTaskState(ok, 'done', { by: 'Ben', now: NOW, config: config() }).state, 'done');
 });
 
 test('done checks gate evidence for automated cases when evidenceFor is given', () => {
@@ -316,9 +316,9 @@ test('approve needs a name and a known kind, and does not change the input', () 
   const t = makeTask();
   assert.throws(() => approve(t, 'highRisk', '', NOW), /name/);
   assert.throws(() => approve(t, 'highRisk', '   ', NOW), /name/);
-  assert.throws(() => approve(t, 'vibes', 'Ravi', NOW), /kind/);
-  const a = approve(t, 'design', 'Ravi', NOW);
-  assert.deepEqual(a.approvals, [{ kind: 'design', by: 'Ravi', at: NOW }]);
+  assert.throws(() => approve(t, 'vibes', 'Ben', NOW), /kind/);
+  const a = approve(t, 'design', 'Ben', NOW);
+  assert.deepEqual(a.approvals, [{ kind: 'design', by: 'Ben', at: NOW }]);
   assert.deepEqual(t.approvals, []);
 });
 
@@ -349,6 +349,16 @@ test('history time defaults are ISO strings', () => {
 });
 
 test('approve takes a compliance sign-off, as the compliance agents say (spec section 27)', () => {
-  const a = approve(makeTask(), 'compliance', 'Ravi', NOW);
+  const a = approve(makeTask(), 'compliance', 'Ben', NOW);
   assert.equal(a.approvals.at(-1).kind, 'compliance');
+});
+
+test('contract state reads acceptedBy as the map that contract files use', async () => {
+  const { contractState } = await import('../scripts/lib/plan.mjs');
+  const c = { version: 2, consumers: ['web', 'ios'], acceptedBy: { web: { by: 'A', at: 'x', version: 2 } } };
+  assert.equal(contractState(c), 'proposed');
+  c.acceptedBy.ios = { by: 'B', at: 'x', version: 2 };
+  assert.equal(contractState(c), 'agreed');
+  c.acceptedBy.ios.version = 1;
+  assert.equal(contractState(c), 'proposed');
 });

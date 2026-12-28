@@ -209,6 +209,7 @@ export function detect(repoRoot) {
     setFirst(r.commands, 'test', 'flutter test');
   }
   if (!r.platforms.includes('web') && (top('index.html') || has(repoRoot, 'public/index.html'))) add(r.platforms, 'web');
+  if (!r.platforms.includes('web') && (anyTopName(names, /^tailwind\.config\./) || anyTopName(names, /^\.storybook$/))) add(r.platforms, 'web');
 
   // Formatters and linters
   const anyTop = (re) => [...names].some((n) => re.test(n));
@@ -249,6 +250,10 @@ export function detect(repoRoot) {
 }
 
 /** Host and owner/repo from a remote URL. User names, passwords and tokens are never kept. */
+function anyTopName(names, re) {
+  return [...names].some((n) => re.test(n));
+}
+
 export function parseRemote(url) {
   const u = String(url || '').trim().replace(/[?#].*$/, '');
   let m = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/(?:[^/]*@)?([^/:]+)(?::\d+)?\/(.+?)(?:\.git)?\/?$/.exec(u);

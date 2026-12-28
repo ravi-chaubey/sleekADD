@@ -23,7 +23,7 @@ const ANSWERS = {
   teams: [{ id: 'web', name: 'Web' }],
   commands: { test: 'npm test', lint: 'npm run lint', format: 'npm run format', run: 'npm run dev' },
   models: { developer: { model: 'opus', effort: 'high' }, 'test-runner': { model: 'haiku', effort: 'low' } },
-  approvers: { design: 'Asha', highRisk: 'Ravi', release: 'Ravi' },
+  approvers: { design: 'Asha', highRisk: 'Ben', release: 'Ben' },
   release: { gitops: true, pipeline: 'GitHub Actions', secretStore: 'GitHub Actions secrets' },
   communication: { medium: 'Slack', connections: ['Slack', 'GitHub'] },
   knowledge: { share: true },

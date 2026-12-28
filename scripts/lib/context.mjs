@@ -356,8 +356,8 @@ export function saveContext(config, repoRoot, files, message, { regenerate, auth
   const gitEnv = { GIT_EDITOR: 'true', ...authorEnv(author) };
   if (rebaseInProgress(dir)) git(['rebase', '--abort'], { cwd: dir, allowFail: true });
   if (gitOut(['status', '--porcelain'], { cwd: dir })) {
-    throw new SleekError(`The context folder ${dir} has changes that are not committed. `
-      + 'Save them first with `sleekadd context sync --message <text>`, then try again.');
+    // Changes made by other commands (task states, QA, lessons) go first, with the same checks.
+    syncContext(config, repoRoot, 'sleekadd: save pending changes', { regenerate, author, team });
   }
 
   fetch(dir, branch);
