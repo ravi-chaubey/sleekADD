@@ -26,6 +26,17 @@ function frontMatter(file) {
   }
 }
 
+/** Front matter of an agent file. Effort may be a body line ("Effort: medium") instead of a front matter field. */
+function agentFrontMatter(file) {
+  try {
+    const { data, body } = parseFrontMatter(readFileSync(file, 'utf8'));
+    const effort = /\bEffort: ([a-z]+)\b/.exec(body);
+    return effort && data.effort === undefined ? { ...data, effort: effort[1] } : data;
+  } catch {
+    return {};
+  }
+}
+
 const text = (v) => (typeof v === 'string' && v.trim() ? v : null);
 
 /** The project's agents: every `.claude/agents/*.md` file and every agent in the models table. */
@@ -36,7 +47,7 @@ export function listAgents(repoRoot, config) {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       if (!e.isFile() || !e.name.endsWith('.md')) continue;
       const name = e.name.slice(0, -3);
-      if (NAME.test(name)) found.set(name, { name, file: true, data: frontMatter(join(dir, e.name)) });
+      if (NAME.test(name)) found.set(name, { name, file: true, data: agentFrontMatter(join(dir, e.name)) });
     }
   }
   for (const name of Object.keys(config?.models || {})) {
@@ -68,10 +79,13 @@ export function listProjectSkills(repoRoot) {
   return out.sort((a, b) => byString(a.name, b.name));
 }
 
-/** The guide as Markdown. */
-export function buildGuide(repoRoot, config, { commands = COMMAND_REFERENCE } = {}) {
+/**
+ * The guide as Markdown. `agents` replaces the agents read from disk, so a scaffold plan can make the guide
+ * before the agent files exist: [{ name, model, effort, description, file }].
+ */
+export function buildGuide(repoRoot, config, { commands = COMMAND_REFERENCE, agents: given } = {}) {
   const project = text(config?.project?.name) || 'Project';
-  const agents = listAgents(repoRoot, config);
+  const agents = given ? [...given].sort((a, b) => byString(a.name, b.name)) : listAgents(repoRoot, config);
   const skills = listProjectSkills(repoRoot);
   // The description of a missing agent file is our own text, so its code marks stay.
   const desc = (a) => (a.file ? cell(a.description) : a.description);
