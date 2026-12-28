@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultConfig } from '../scripts/lib/config.mjs';
 import { loadCatalog, pickPractices, renderRules } from '../scripts/lib/practices.mjs';
-import { PACKS, packsFor } from '../scripts/lib/compliance.mjs';
+import { PACKS, packsFor, suggestAllPacks } from '../scripts/lib/compliance.mjs';
 import { START_BUDGETS } from '../scripts/lib/declutter.mjs';
 
 const ids = (list) => list.map((p) => p.id);
@@ -85,4 +85,30 @@ test('compliance packs come from the domain, regions and data kinds', () => {
   assert.deepEqual(packsFor({ domain: 'b2b', regions: ['US'] }), ['soc2']);
   assert.deepEqual(packsFor({ dataKinds: ['cards'], regions: ['in'], audits: true }), ['pci-dss', 'dpdp', 'soc2']);
   assert.deepEqual(packsFor({}), []);
+});
+
+test('compliance packs match words inside free text, without case', () => {
+  assert.deepEqual(packsFor({ domain: 'A telemedicine platform', regions: ['US', 'Germany'], dataKinds: ['health records', 'personal data'] }),
+    ['hipaa', 'health-data', 'gdpr']);
+  assert.deepEqual(packsFor({ domain: 'Healthcare app', regions: ['India'], dataKinds: ['patient records'] }), ['health-data', 'dpdp']);
+  assert.deepEqual(packsFor({ domain: 'E-commerce', regions: ['EU'], dataKinds: ['card payments', 'email addresses'] }), ['pci-dss', 'gdpr']);
+  assert.deepEqual(packsFor({ domain: 'Online shop', regions: ['European Union'], dataKinds: ['Customer profiles'] }), ['pci-dss', 'gdpr']);
+  assert.deepEqual(packsFor({ domain: 'clinic booking', regions: ['United States'] }), ['hipaa', 'health-data']);
+  assert.deepEqual(packsFor({ domain: 'Hospital records', regions: ['France'] }), ['health-data', 'gdpr']);
+  assert.deepEqual(packsFor({ domain: 'notes', regions: ['IN'], dataKinds: ['user accounts'] }), ['dpdp']);
+  assert.deepEqual(packsFor({ domain: 'Enterprise SaaS', regions: ['USA'], dataKinds: ['logs'] }), ['soc2']);
+  assert.deepEqual(packsFor({ domain: 'game', regions: ['Brazil'], dataKinds: ['scores'] }), []);
+  assert.deepEqual(packsFor({ domain: 'pharmacy', regions: 'US, Spain' }), ['hipaa', 'health-data', 'gdpr']);
+  for (const r of ['Europe', 'eu', 'Netherlands', 'nl', 'Czechia', 'Poland', 'SE']) {
+    assert.deepEqual(packsFor({ domain: 'blog', regions: [r], dataKinds: ['email'] }), ['gdpr'], r);
+  }
+});
+
+test('suggestAllPacks offers every pack, none checked', () => {
+  const all = suggestAllPacks();
+  assert.deepEqual(all.map((p) => p.id), PACKS.map((p) => p.id));
+  for (const p of all) {
+    assert.equal(p.checked, false);
+    assert.ok(p.name && p.about, p.id);
+  }
 });

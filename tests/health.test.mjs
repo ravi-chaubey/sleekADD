@@ -67,19 +67,20 @@ function goodFixture() {
 }
 
 const byCheck = (list, name) => list.find((c) => c.check === name);
+const cliPath = CLI;
 
 test('health passes every check on a good setup', () => {
   const { dir, plugin } = goodFixture();
-  const list = health(dir, { pluginRoot: plugin });
+  const list = health(dir, { pluginRoot: plugin, cliPath });
   const names = list.map((c) => c.check);
-  for (const n of ['node', 'git', 'config', 'agents', 'hooks', 'settings', 'context-branch', 'git-identity', 'rules', 'run', 'guide', 'start-budget']) {
+  for (const n of ['node', 'git', 'config', 'agents', 'hooks', 'settings', 'context-branch', 'git-identity', 'rules', 'run', 'guide', 'start-budget', 'cli-path']) {
     assert.ok(names.includes(n), n);
   }
   for (const c of list) {
     assert.equal(c.status, 'pass', `${c.check}: ${c.detail}`);
     assert.equal(typeof c.detail, 'string');
   }
-  assert.match(formatHealth(list), /12 pass, 0 warn, 0 fail/);
+  assert.match(formatHealth(list), /13 pass, 0 warn, 0 fail/);
 });
 
 test('a broken config fails and names the command that fixes it', () => {
@@ -165,4 +166,21 @@ test('health with a context folder warns about a team status file over budget', 
   const c = byCheck(health(dir, { pluginRoot: plugin, contextDir: ctx }), 'context-budget');
   assert.equal(c.status, 'warn');
   assert.match(c.detail, /teams\/web\/status\.md/);
+});
+
+test('cli-path warns when SLEEKADD_CLI is not set or the file is missing', () => {
+  const { dir, plugin } = goodFixture();
+  for (const p of ['', join(ROOT, 'no-such-cli.mjs')]) {
+    const c = byCheck(health(dir, { pluginRoot: plugin, cliPath: p }), 'cli-path');
+    assert.equal(c.status, 'warn', p);
+    assert.equal(c.fix, 'Restart Claude Code in this project so the sleekADD session-start hook sets SLEEKADD_CLI');
+  }
+  const saved = process.env.SLEEKADD_CLI;
+  process.env.SLEEKADD_CLI = CLI;
+  try {
+    assert.equal(byCheck(health(dir, { pluginRoot: plugin }), 'cli-path').status, 'pass');
+  } finally {
+    if (saved === undefined) delete process.env.SLEEKADD_CLI;
+    else process.env.SLEEKADD_CLI = saved;
+  }
 });

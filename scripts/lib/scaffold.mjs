@@ -9,7 +9,7 @@ import { parseFrontMatter } from './frontmatter.mjs';
 import { detect } from './detect.mjs';
 import { buildGuide, GUIDE_PATH } from './guide.mjs';
 import { pickPractices, practicesById, renderRules } from './practices.mjs';
-import { getPack, packChecklist, packsFor } from './compliance.mjs';
+import { packsFor, resolvePack } from './compliance.mjs';
 
 export const CLAUDE_START = '<!-- sleekadd:start -->';
 export const CLAUDE_END = '<!-- sleekadd:end -->';
@@ -108,7 +108,7 @@ function projectVars(config, o) {
       teams: teams.join('\n') || '- No teams yet.',
       practices: o.practices.map((p) => p.name).join(', ') || 'none',
       packs: o.packs.length
-        ? o.packs.map((id) => { const p = getPack(id); return `- ${p.name} (\`${id}\`): ${p.about}. Agent: \`compliance-${id}\`.`; }).join('\n')
+        ? o.packs.map((p) => `- ${p.name} (\`${p.id}\`): ${p.about}. Agent: \`compliance-${p.id}\`.`).join('\n')
         : '- None chosen.',
       connections: connections.length ? connections.map((c) => `- [ ] ${c}`).join('\n') : '- [ ] Nothing listed yet. Add the tools that your team uses.',
       platforms: [...platforms].sort().join(', ') || 'none detected',
@@ -136,7 +136,7 @@ function renderAgent(name, config, pack) {
     model: m.model,
     effort: m.effort,
     knowledge: { share: config.knowledge.share === true },
-    pack: pack ? { id: pack.id, name: pack.name, about: pack.about, checklist: packChecklist(pack.id) } : {},
+    pack: pack ? { id: pack.id, name: pack.name, about: pack.about, checklist: pack.checklist } : {},
   };
   return finish(render(template(`agents/${pack ? 'compliance' : name}.md`), vars));
 }
@@ -146,10 +146,24 @@ function resolvePractices(ids, detected, config, architecture) {
   return pickPractices(detected, { ...config, architecture });
 }
 
-function resolvePacks(ids, o) {
-  if (ids === undefined) return packsFor(o);
-  ids.forEach(getPack);
-  return [...new Set(ids)];
+/** Pack objects with their checklists. Named ids may be built-in packs or team packs in .sleekadd/compliance/. */
+function resolvePacks(ids, o, repoRoot) {
+  const chosen = ids === undefined ? packsFor(o) : [...new Set(ids)];
+  return chosen.map((id) => resolvePack(id, repoRoot));
+}
+
+/** Remove HTML comment marks, so a value cannot open or close the CLAUDE.md marker block. */
+function stripMarkers(value) {
+  if (typeof value === 'string') {
+    let out = value;
+    for (let prev = null; prev !== out;) {
+      prev = out;
+      out = out.replace(/<!--|-->/g, '');
+    }
+    return out;
+  }
+  if (isObject(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, stripMarkers(v)]));
+  return value;
 }
 
 function readOrNull(file) {
@@ -200,13 +214,14 @@ function claudeContent(current, block) {
  */
 export function planScaffold(config, repoRoot, options = {}) {
   validateConfig(config);
+  if (/[\r\n]/.test(String(config.project.name))) throw new SleekError('The project name must be one line (no new line)');
   const detected = options.detected || detect(repoRoot);
   const o = {
     ...options,
     detected,
     now: options.now || new Date(),
     practices: resolvePractices(options.practices, detected, config, options.architecture),
-    packs: resolvePacks(options.packs, options),
+    packs: resolvePacks(options.packs, options, repoRoot),
   };
   const vars = projectVars(config, o);
   const read = (rel) => readOrNull(join(repoRoot, rel));
@@ -225,7 +240,7 @@ export function planScaffold(config, repoRoot, options = {}) {
     agents.push({ name, model: data.model, effort: /\bEffort: ([a-z]+)\b/.exec(body)[1], description: data.description, file: true });
   };
   for (const a of AGENTS) addAgent(a, renderAgent(a, config));
-  for (const id of o.packs) addAgent(`compliance-${id}`, renderAgent(null, config, getPack(id)));
+  for (const pack of o.packs) addAgent(`compliance-${pack.id}`, renderAgent(null, config, pack));
   add(GUIDE_PATH, buildGuide(repoRoot, config, { agents }));
 
   const settings = settingsContent(read('.claude/settings.json'));
@@ -233,7 +248,9 @@ export function planScaffold(config, repoRoot, options = {}) {
   add('.github/pull_request_template.md', finish(render(template('project/pull_request_template.md'), vars)));
   add('docs/okf/index.md', finish(render(template('okf/index.md'), vars)));
   add('docs/okf/architecture.md', finish(render(template('okf/architecture.md'), vars)));
-  add('CLAUDE.md', claudeContent(read('CLAUDE.md'), render(template('project/CLAUDE.md'), vars)));
+  // The architect reads the decision template from the project: CLAUDE_PLUGIN_ROOT is not set inside project agents.
+  add('.sleekadd/templates/decision.md', template('okf/decision.md'));
+  add('CLAUDE.md', claudeContent(read('CLAUDE.md'), render(template('project/CLAUDE.md'), stripMarkers(vars))));
 
   return files.map((f) => {
     const current = read(f.path);

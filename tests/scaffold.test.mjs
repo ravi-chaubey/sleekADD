@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, symlinkSync, cpSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, symlinkSync, cpSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -242,7 +242,7 @@ test('health passes on a freshly scaffolded project, except for the context bran
   writeScaffold(plan(dir), dir);
   const plugin = mkdtempSync(join(ROOT, 'plugin-'));
   writeJson(plugin, 'hooks/hooks.json', { hooks: { SessionStart: [{}], PreToolUse: [{}], Stop: [{}] } });
-  const list = health(dir, { pluginRoot: plugin, timeoutMs: 2000 });
+  const list = health(dir, { pluginRoot: plugin, timeoutMs: 2000, cliPath: CLI });
   for (const c of list) {
     if (c.check === 'context-branch') continue;
     assert.equal(c.status, 'pass', `${c.check}: ${c.detail}`);
@@ -302,4 +302,53 @@ test('detected commands fill answers that leave them out', () => {
   assert.equal(config.commands.run, 'npm run dev');
   const own = scaffoldInputs({ ...ANSWERS, commands: { test: 'vitest' } }, dir).config;
   assert.equal(own.commands.test, 'vitest');
+});
+
+test('scaffold writes the decision template into the project for the architect', () => {
+  const dir = repo();
+  const p = byPath(plan(dir));
+  const d = p['.sleekadd/templates/decision.md'];
+  assert.ok(d, 'decision template in the plan');
+  assert.equal(d.content, readFileSync(fileURLToPath(new URL('../templates/okf/decision.md', import.meta.url)), 'utf8'));
+  assert.ok(p['.claude/agents/architect.md'].content.includes('.sleekadd/templates/decision.md'));
+  for (const e of Object.values(p)) assert.ok(!e.content.includes('CLAUDE_PLUGIN_ROOT'), e.path);
+});
+
+test('a team can add its own compliance pack in .sleekadd/compliance/<id>.md', () => {
+  const dir = repo();
+  writeText(dir, '.sleekadd/compliance/iso-27001.md', '# ISO 27001\n\nThis is a checklist for engineers, not legal advice.\n\n- [ ] Keep an asset list.\n- [ ] Log access to customer data.\n');
+  const p = byPath(plan(dir, { ...ANSWERS, packs: ['gdpr', 'iso-27001'] }));
+  const agent = p['.claude/agents/compliance-iso-27001.md'];
+  assert.ok(agent, 'team pack agent');
+  assert.ok(agent.content.includes('- [ ] Log access to customer data.'));
+  assert.ok(agent.content.includes('ISO 27001'));
+  assert.equal(parseFrontMatter(agent.content).data.name, 'compliance-iso-27001');
+  assert.ok(p['.sleekadd/setup.md'].content.includes('`iso-27001`'));
+  assert.ok(p['.sleekadd/guide.md'].content.includes('compliance-iso-27001'));
+  assert.ok(p['.claude/agents/compliance-gdpr.md']);
+  // Unknown and unsafe ids are refused.
+  assert.throws(() => plan(dir, { ...ANSWERS, packs: ['missing-pack'] }), /missing-pack/);
+  assert.throws(() => plan(dir, { ...ANSWERS, packs: ['../x'] }), /\.\.\/x/);
+  assert.throws(() => plan(dir, { ...ANSWERS, packs: ['Bad_ID'] }), /Bad_ID/);
+  // A pack file that is a link is refused.
+  const outside = mkdtempSync(join(ROOT, 'outside-'));
+  writeFileSync(join(outside, 'x.md'), '# X\n\n- [ ] item\n');
+  symlinkSync(join(outside, 'x.md'), join(dir, '.sleekadd/compliance/linked.md'));
+  assert.throws(() => plan(dir, { ...ANSWERS, packs: ['linked'] }), /link/);
+  // A linked compliance folder is refused too.
+  const dir2 = repo();
+  mkdirSync(join(dir2, '.sleekadd'), { recursive: true });
+  writeText(outside, 'compliance/evil.md', '# Evil\n\n- [ ] item\n');
+  symlinkSync(join(outside, 'compliance'), join(dir2, '.sleekadd/compliance'));
+  assert.throws(() => plan(dir2, { ...ANSWERS, packs: ['evil'] }), /link/);
+});
+
+test('a project name with comment markers or a new line cannot break the CLAUDE.md block', () => {
+  const dir = repo();
+  const p = byPath(plan(dir, { ...ANSWERS, project: { name: 'Shop <!-- x --> end -->', description: 'd' } }));
+  const claude = p['CLAUDE.md'].content;
+  assert.equal(claude.split('<!--').length - 1, 2, 'only the two markers');
+  assert.equal(claude.split('-->').length - 1, 2, 'only the two markers');
+  assert.ok(claude.startsWith(CLAUDE_START) && claude.trimEnd().endsWith(CLAUDE_END));
+  assert.throws(() => plan(dir, { ...ANSWERS, project: { name: 'Shop\nEvil', description: 'd' } }), /new line/i);
 });

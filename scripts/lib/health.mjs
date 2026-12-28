@@ -158,6 +158,13 @@ function contextBudgetCheck(repoRoot, contextDir, config) {
     'Run /sleekadd:declutter (`sleekadd declutter`)');
 }
 
+function cliPathCheck(cliPath) {
+  const fix = 'Restart Claude Code in this project so the sleekADD session-start hook sets SLEEKADD_CLI';
+  if (!cliPath) return item('cli-path', 'warn', 'SLEEKADD_CLI is not set, so project agents cannot run sleekADD commands', fix);
+  if (!existsSync(cliPath)) return item('cli-path', 'warn', `SLEEKADD_CLI points to a missing file: ${cliPath}`, fix);
+  return item('cli-path', 'pass', `SLEEKADD_CLI is ${cliPath}`);
+}
+
 /** Run one check. A check that throws is a failure with its message, so the other checks still run. */
 function safe(check, fn) {
   try {
@@ -168,7 +175,9 @@ function safe(check, fn) {
 }
 
 /** Run every check. Returns [{ check, status, detail, fix }]. Changes nothing. */
-export function health(repoRoot, { contextDir, pluginRoot, nodeVersion = process.versions.node, timeoutMs = LS_REMOTE_TIMEOUT_MS } = {}) {
+export function health(repoRoot, {
+  contextDir, pluginRoot, nodeVersion = process.versions.node, timeoutMs = LS_REMOTE_TIMEOUT_MS, cliPath = process.env.SLEEKADD_CLI,
+} = {}) {
   const setup = 'Run /sleekadd:setup or `sleekadd scaffold write`';
   let config = null;
   return [
@@ -188,6 +197,7 @@ export function health(repoRoot, { contextDir, pluginRoot, nodeVersion = process
     safe('run', () => fileCheck(repoRoot, 'run', '.sleekadd/run.md', 'fail', setup)),
     safe('guide', () => fileCheck(repoRoot, 'guide', GUIDE_PATH, 'warn', '`sleekadd guide build --write`')),
     safe('start-budget', () => budgetCheck(repoRoot)),
+    safe('cli-path', () => cliPathCheck(cliPath)),
     ...(contextDir && existsSync(contextDir) ? [safe('context-budget', () => contextBudgetCheck(repoRoot, contextDir, config))] : []),
   ];
 }

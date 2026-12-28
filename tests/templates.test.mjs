@@ -11,7 +11,7 @@ const read = (rel) => readFileSync(`${T}${rel}`, 'utf8');
 const ALL = [...AGENTS, 'compliance'];
 const ASKERS = ['manager', 'planner', 'architect', 'designer', 'release'];
 const NO_WRITE = [...READ_ONLY_AGENTS, 'compliance'];
-const CLI_LINE = 'node "${CLAUDE_PLUGIN_ROOT}/scripts/cli.mjs"';
+const CLI_LINE = 'node "$SLEEKADD_CLI"';
 const tools = (data) => String(data.tools).split(',').map((s) => s.trim());
 const count = (s, sub) => s.split(sub).length - 1;
 
@@ -135,4 +135,25 @@ test('the project and OKF templates exist and hold their required parts', () => 
     if (f === 'architecture.md') for (const h of ['Context', 'Decision', 'Components', 'Data', 'Interfaces', 'Risks']) assert.ok(body.includes(`## ${h}`), h);
     if (f === 'decision.md') for (const h of ['What', 'Why', 'Where', 'How', 'Impact']) assert.ok(body.includes(`## ${h}`), h);
   }
+});
+
+test('no template uses CLAUDE_PLUGIN_ROOT: it is not set inside project agents', () => {
+  const walk = (dir) => readdirSync(`${T}${dir}`, { withFileTypes: true })
+    .flatMap((e) => (e.isDirectory() ? walk(`${dir}${e.name}/`) : [`${dir}${e.name}`]));
+  for (const f of walk('')) assert.ok(!read(f).includes('CLAUDE_PLUGIN_ROOT'), f);
+  assert.ok(read('agents/architect.md').includes('.sleekadd/templates/decision.md'));
+});
+
+test('read-only agents check that the doc was updated; they do not update it', () => {
+  for (const a of NO_WRITE) {
+    const b = read(`agents/${a}.md`);
+    assert.ok(!b.includes('update the doc'), a);
+    assert.ok(b.includes('check that the doc was updated in the same pull request'), a);
+  }
+  for (const a of ALL.filter((x) => !NO_WRITE.includes(x))) assert.ok(read(`agents/${a}.md`).includes('update the doc'), a);
+});
+
+test('the dry rule extracts shared code at the third copy', () => {
+  const dry = JSON.parse(read('practices/catalog.json')).practices.find((p) => p.id === 'dry');
+  assert.ok(dry.rule.includes('Extract shared code when a third copy appears.'));
 });

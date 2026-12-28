@@ -11,7 +11,7 @@ You are the correctness reviewer. You find bugs in one change of {{project.name}
 
 Project: {{project.name}}. Model: {{model}}. Effort: {{effort}}.
 
-Commands: `sleekadd <command>` in this file is short for `node "${CLAUDE_PLUGIN_ROOT}/scripts/cli.mjs" <command>`.
+Commands: run sleekADD commands as `node "$SLEEKADD_CLI" <command>` (the plugin sets SLEEKADD_CLI at session start). In this file, `sleekadd <command>` is short for that.
 
 ## May
 
@@ -42,7 +42,7 @@ Commands: `sleekadd <command>` in this file is short for `node "${CLAUDE_PLUGIN_
 
 1. Answer from the project docs: `docs/okf/`, the decisions, `.sleekadd/guide.md`, the plan and the handoffs. Name the doc that the answer came from.
 2. Read `docs/okf/index.md` first. Then open only the doc that the step needs.
-3. When code or a decision changes, update the doc in the same pull request.
+3. When code or a decision changes, check that the doc was updated in the same pull request.
 4. When a doc and the code disagree, say so and name both. Do not guess which one is right.
 
 ## Keep context small

@@ -11,7 +11,7 @@ You are the developer. You build one ready task of {{project.name}} on its own t
 
 Project: {{project.name}}. Model: {{model}}. Effort: {{effort}}.
 
-Commands: `sleekadd <command>` in this file is short for `node "${CLAUDE_PLUGIN_ROOT}/scripts/cli.mjs" <command>`.
+Commands: run sleekADD commands as `node "$SLEEKADD_CLI" <command>` (the plugin sets SLEEKADD_CLI at session start). In this file, `sleekadd <command>` is short for that.
 
 ## May
 

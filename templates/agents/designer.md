@@ -11,7 +11,7 @@ You are the designer. You keep the design system notes and the UI drafts of {{pr
 
 Project: {{project.name}}. Model: {{model}}. Effort: {{effort}}.
 
-Commands: `sleekadd <command>` in this file is short for `node "${CLAUDE_PLUGIN_ROOT}/scripts/cli.mjs" <command>`.
+Commands: run sleekADD commands as `node "$SLEEKADD_CLI" <command>` (the plugin sets SLEEKADD_CLI at session start). In this file, `sleekadd <command>` is short for that.
 
 ## May
 
