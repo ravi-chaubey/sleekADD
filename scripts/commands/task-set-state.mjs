@@ -4,7 +4,7 @@ import { resetQaForCommit } from '../lib/qa.mjs';
 import { trackRunning, untrackRunning, loadManager } from '../lib/manager.mjs';
 import { isSafeBranch } from '../lib/config.mjs';
 import { git } from '../lib/git.mjs';
-import { contextFrom, need, maybe, arg, configOrNull, rebuildBoard } from './_common.mjs';
+import { contextFrom, need, maybe, arg, configOrNull, rebuildBoard, shareChange } from './_common.mjs';
 
 function gitLine(repo, args) {
   try {
@@ -41,6 +41,39 @@ function runningEntry(repo, flags, task, branch, current) {
   return { entry: { task: task.id, branch, base, baseCommit } };
 }
 
+/**
+ * Branches that are a base, never a task branch: main, master, develop, the remote default branch, the context
+ * branch, --base, and the base of each running entry of the task's team (the manager's own branch).
+ */
+function baseBranches(repo, dir, flags, task, config) {
+  const bases = new Set(['main', 'master', 'develop']);
+  const add = (b) => { if (typeof b === 'string' && b) bases.add(b); };
+  add(maybe(flags, 'base'));
+  add(remoteDefault(repo));
+  add(config?.context?.branch);
+  if (typeof task.team === 'string') {
+    try {
+      for (const r of loadManager(dir, task.team)?.running || []) add(r && r.base);
+    } catch {
+      // A broken manager file is reported by the manager commands.
+    }
+  }
+  return bases;
+}
+
+/**
+ * The branch to record. --branch always wins. Otherwise, on building, the current branch is used only when the task
+ * has no branch yet and the current branch is not a base: a fail round run from the manager's own branch must never
+ * replace the task branch.
+ */
+function branchToRecord(repo, dir, flags, task, state, current, config) {
+  const given = maybe(flags, 'branch');
+  if (given !== undefined) return given;
+  if (state !== 'building' || (typeof task.branch === 'string' && task.branch)) return undefined;
+  if (!isSafeBranch(current) || baseBranches(repo, dir, flags, task, config).has(current)) return undefined;
+  return current;
+}
+
 function complianceHigh(flags) {
   const v = maybe(flags, 'compliance-high');
   if (v === undefined) return undefined;
@@ -55,10 +88,10 @@ export function run({ args, flags, repo, out }) {
   const state = need(flags, 'state');
   const by = need(flags, 'by');
   const current = gitLine(repo, ['rev-parse', '--abbrev-ref', 'HEAD']);
-  const givenBranch = maybe(flags, 'branch');
-  const branch = givenBranch ?? (state === 'building' && isSafeBranch(current) ? current : undefined);
+  const branch = branchToRecord(repo, dir, flags, task, state, current, config);
   const commit = maybe(flags, 'commit');
   if (commit !== undefined && state !== 'verifying') throw new SleekError('--commit is recorded only with --state verifying');
+  if (maybe(flags, 'merged-by') !== undefined && state !== 'done') throw new SleekError('--merged-by is recorded only with --state done');
 
   let before = setTaskRefs(task, { branch, pr: maybe(flags, 'pr') });
   if (commit !== undefined) {
@@ -69,6 +102,7 @@ export function run({ args, flags, repo, out }) {
   }
   const next = setTaskState(before, state, {
     by, reason: maybe(flags, 'reason'), unblockBy: maybe(flags, 'unblock-by'), plan, config, complianceHigh: complianceHigh(flags),
+    mergedBy: maybe(flags, 'merged-by'),
   });
   saveTask(dir, next);
 
@@ -86,6 +120,8 @@ export function run({ args, flags, repo, out }) {
   }
   rebuildBoard(dir, config);
   out(`Task ${next.id}: ${task.state} -> ${next.state}. BOARD.md is updated.`);
+  if (next.merge) out(`Merge confirmed by ${next.merge.by}.`);
+  shareChange(flags, repo, `sleekadd: task set-state ${next.id} ${next.state}`);
   return 0;
 }
 

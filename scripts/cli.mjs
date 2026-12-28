@@ -27,7 +27,7 @@ const STRING_FLAGS = new Set(['repo', 'team', 'task', 'by', 'state', 'reason', '
   'session', 'person', 'from', 'kind', 'case', 'result', 'evidence', 'date', 'limit', 'name', 'out', 'commit', 'branch',
   'context', 'unblock-by', 'title', 'rule', 'what', 'why', 'where', 'how', 'impact', 'area', 'id', 'version', 'notes',
   'at', 'plugin-root', 'answers', 'only', 'overwrite', 'base', 'base-commit', 'pr',
-  'compliance-high']);
+  'compliance-high', 'merged-by']);
 
 export function helpText() {
   const lines = ['sleekadd: agent-driven development framework', '', 'Commands:'];

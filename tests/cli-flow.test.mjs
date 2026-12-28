@@ -6,7 +6,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { isolate, g, write, world, writeEvidence } from './git-helpers.mjs';
+import { isolate, g, write, world, writeEvidence, makeConfig } from './git-helpers.mjs';
 import { tmpContext, writeJson, makeTask } from './helpers.mjs';
 
 const CLI = fileURLToPath(new URL('../scripts/cli.mjs', import.meta.url));
@@ -67,11 +67,19 @@ test('building records the branch and a running entry; verifying records commit 
   assert.equal(refused.code, 1);
   assert.match(refused.err, /compliance approval/);
   assert.match(readFileSync(join(dir, 'BOARD.md'), 'utf8'), /needs a compliance approval/);
-  ok(w.repo, 'task', 'approve', 't1', '--kind', 'compliance', '--by', 'Dana', '--context', dir);
-  ok(w.repo, 'task', 'set-state', 't1', '--state', 'done', '--by', 'Ben', '--context', dir);
+  assert.match(ok(w.repo, 'task', 'approve', 't1', '--kind', 'compliance', '--by', 'Dana', '--context', dir),
+    new RegExp(`for commit ${c1} and 1 open finding`));
+  assert.deepEqual([taskOf(dir, 't1').approvals.at(-1).commit, taskOf(dir, 't1').approvals.at(-1).findings], [c1, 1]);
+  const noMerge = cli(w.repo, 'task', 'set-state', 't1', '--state', 'done', '--by', 'Ben', '--context', dir);
+  assert.equal(noMerge.code, 1);
+  assert.match(noMerge.err, /--merged-by/);
+  assert.equal(cli(w.repo, 'task', 'set-state', 't1', '--state', 'verifying', '--by', 'Ben', '--merged-by', 'Ben',
+    '--compliance-high', '1', '--context', dir).code, 1, '--merged-by goes only with done');
+  ok(w.repo, 'task', 'set-state', 't1', '--state', 'done', '--by', 'Ben', '--merged-by', 'Ben', '--context', dir);
   assert.deepEqual(managerOf(dir, 'web').running, []);
   t = taskOf(dir, 't1');
   assert.equal(t.state, 'done');
+  assert.equal(t.merge.by, 'Ben');
 });
 
 test('a new commit at verifying sets earlier QA results back; blocked frees the running entry', () => {
@@ -189,4 +197,143 @@ test('qa record says results were set back only when earlier results existed for
   assert.doesNotMatch(out, /set back/);
   out = ok(w.repo, 'qa', 'record', 't1', '--case', 'q1', '--result', 'passed', '--by', 'Asha', '--commit', 'def5678', '--context', dir);
   assert.match(out, /set back to "not run"/);
+});
+
+// ---------- review and live test fixes (task 7) ----------
+
+function cliAs(home, repo, ...args) {
+  const r = spawnSync(process.execPath, [CLI, ...args, '--repo', repo], {
+    encoding: 'utf8', env: { ...process.env, SLEEKADD_HOME: home },
+  });
+  return { code: r.status, out: r.stdout, err: r.stderr };
+}
+function okAs(home, repo, ...args) {
+  const r = cliAs(home, repo, ...args);
+  assert.equal(r.code, 0, `${args.join(' ')}\n${r.out}\n${r.err}`);
+  return r.out;
+}
+const remoteSubject = (bare) => g(bare, 'log', '-1', '--format=%s', 'sleekadd/context');
+
+test('a fail round run from the manager branch keeps the task branch; a base branch is never recorded', () => {
+  const w = world(ROOT);
+  const dir = tmpContext();
+  writeJson(dir, 'plan/tasks/t1.json', makeTask({ state: 'ready', files: ['src/login.js'] }));
+  writeJson(dir, 'plan/tasks/t2.json', makeTask({ id: 't2', state: 'ready', files: ['src/other.js'] }));
+  ok(w.repo, 'manager', 'claim', '--team', 'web', '--session', 's1', '--person', 'Ben', '--context', dir);
+  g(w.repo, 'checkout', '-q', '-b', 'develop', 'main');
+  ok(w.repo, 'task', 'set-state', 't1', '--state', 'building', '--by', 'manager', '--branch', 'task/t1', '--context', dir);
+  ok(w.repo, 'task', 'set-state', 't1', '--state', 'verifying', '--by', 'manager', '--commit', w.commit, '--context', dir);
+  // The fail round: the manager is still on develop and gives no --branch.
+  ok(w.repo, 'task', 'set-state', 't1', '--state', 'building', '--by', 'manager', '--context', dir);
+  assert.equal(taskOf(dir, 't1').branch, 'task/t1');
+  assert.equal(managerOf(dir, 'web').running.find((r) => r.task === 't1').branch, 'task/t1');
+  // --branch is the only way to replace a recorded branch.
+  ok(w.repo, 'task', 'set-state', 't1', '--state', 'verifying', '--by', 'manager', '--commit', w.commit, '--context', dir);
+  ok(w.repo, 'task', 'set-state', 't1', '--state', 'building', '--by', 'manager', '--branch', 'task/t1-b', '--context', dir);
+  assert.equal(taskOf(dir, 't1').branch, 'task/t1-b');
+  // A task with no branch yet does not take a base branch (develop, or the base of a running entry).
+  ok(w.repo, 'task', 'set-state', 't2', '--state', 'building', '--by', 'Asha', '--context', dir);
+  assert.equal(taskOf(dir, 't2').branch, null);
+});
+
+test('without --context, state changes, approvals, QA, lessons and claims are pushed at once', () => {
+  const w = world(ROOT);
+  const homeB = join(w.t, 'homeB');
+  ok(w.repo, 'context', 'init');
+  okAs(homeB, w.repo, 'context', 'init'); // person B's clone, made before A's claim
+  const dir = ok(w.repo, 'context', 'path').trim();
+  writeJson(dir, 'plan/tasks/t1.json', makeTask({ state: 'planned' }));
+  ok(w.repo, 'context', 'sync', '--message', 'plan: t1');
+
+  ok(w.repo, 'task', 'set-state', 't1', '--state', 'ready', '--by', 'Asha');
+  assert.equal(remoteSubject(w.bare), 'sleekadd: task set-state t1 ready');
+  ok(w.repo, 'task', 'approve', 't1', '--kind', 'design', '--by', 'Asha');
+  assert.equal(remoteSubject(w.bare), 'sleekadd: task approve t1 design');
+  ok(w.repo, 'qa', 'record', 't1', '--case', 'q1', '--result', 'failed', '--by', 'Asha', '--commit', w.commit);
+  assert.equal(remoteSubject(w.bare), 'sleekadd: qa record t1 q1 failed');
+  const lesson = ok(w.repo, 'lesson', 'add', '--team', 'web', '--title', 'Use the stub', '--rule', 'Start the stub first', '--by', 'Asha');
+  assert.match(remoteSubject(w.bare), /^sleekadd: lesson add \d{4}-\d{2}-\d{2}-use-the-stub$/);
+  const path = /(teams\/web\/lessons\/\S+\.md)/.exec(lesson)[1];
+  ok(w.repo, 'lesson', 'approve', path, '--by', 'Ben');
+  assert.match(remoteSubject(w.bare), /^sleekadd: lesson approve /);
+  assert.equal(g(dir, 'status', '--porcelain'), '');
+
+  // A claims; B's clone is older, but B's claim reads the remote first and is refused.
+  ok(w.repo, 'manager', 'claim', '--team', 'web', '--session', 'sA', '--person', 'Ann');
+  assert.equal(remoteSubject(w.bare), 'sleekadd: manager claim web');
+  const second = cliAs(homeB, w.repo, 'manager', 'claim', '--team', 'web', '--session', 'sB', '--person', 'Bo');
+  assert.equal(second.code, 1, second.out);
+  assert.match(second.err, /Session sA \(Ann\) holds the web manager/);
+  ok(w.repo, 'manager', 'heartbeat', '--team', 'web', '--session', 'sA');
+  assert.equal(remoteSubject(w.bare), 'sleekadd: manager heartbeat web');
+  ok(w.repo, 'manager', 'release', '--team', 'web', '--session', 'sA');
+  assert.equal(remoteSubject(w.bare), 'sleekadd: manager release web');
+  okAs(homeB, w.repo, 'manager', 'claim', '--team', 'web', '--session', 'sB', '--person', 'Bo');
+});
+
+test('when the push fails, the local change stays and one warning line says to run context sync', () => {
+  const w = world(ROOT);
+  ok(w.repo, 'context', 'init');
+  const dir = ok(w.repo, 'context', 'path').trim();
+  writeJson(dir, 'plan/tasks/t1.json', makeTask({ state: 'planned' }));
+  ok(w.repo, 'context', 'sync', '--message', 'plan: t1');
+  const url = g(dir, 'remote', 'get-url', 'origin');
+  g(dir, 'remote', 'set-url', 'origin', join(w.t, 'offline.git'));
+  const r = cli(w.repo, 'task', 'set-state', 't1', '--state', 'ready', '--by', 'Asha');
+  assert.equal(r.code, 0, r.err);
+  assert.equal(taskOf(dir, 't1').state, 'ready');
+  const lines = r.err.trim().split('\n');
+  assert.equal(lines.length, 1, r.err);
+  assert.match(lines[0], /^Warning: the change is saved in the local context clone but not shared .*context sync/);
+  g(dir, 'remote', 'set-url', 'origin', url);
+  ok(w.repo, 'context', 'sync', '--message', 'sleekadd: catch up');
+  assert.equal(JSON.parse(g(w.bare, 'show', 'sleekadd/context:plan/tasks/t1.json')).state, 'ready');
+});
+
+test('gate evidence made in clone A is read by gate show, qa record and handoff save in clone B', () => {
+  const w = world(ROOT, { config: makeConfig({ commands: { test: 'node -e "process.exit(0)"' } }) });
+  const homeB = join(w.t, 'homeB');
+  const repoB = join(w.t, 'repoB');
+  g(w.t, 'clone', '-q', w.bare, repoB);
+  g(repoB, 'checkout', '-q', 'feature/login');
+  ok(w.repo, 'context', 'init');
+  okAs(homeB, repoB, 'context', 'init');
+  const dirA = ok(w.repo, 'context', 'path').trim();
+  writeJson(dirA, 'plan/tasks/t1.json', makeTask({
+    state: 'verifying', commit: w.commit, qa: [{ ...makeTask().qa[0], type: 'automated' }],
+  }));
+  ok(w.repo, 'context', 'sync', '--message', 'plan: t1');
+
+  const run = ok(w.repo, 'gate', 'run');
+  assert.match(run, new RegExp(`Shared copy: evidence/${w.commit}\\.json`));
+  assert.equal(remoteSubject(w.bare), `sleekadd: gate run ${w.commit.slice(0, 12)}`);
+  const shared = JSON.parse(g(w.bare, 'show', `sleekadd/context:evidence/${w.commit}.json`));
+  assert.equal(shared.passed, true);
+
+  const show = okAs(homeB, repoB, 'gate', 'show', '--commit', w.commit);
+  assert.match(show, new RegExp(`Gate passed for ${w.commit.slice(0, 12)}`));
+  assert.match(show, /evidence\//);
+  okAs(homeB, repoB, 'qa', 'record', 't1', '--case', 'q1', '--result', 'passed', '--by', 'test-runner', '--commit', w.commit);
+  const handoff = write(w.t, 'handoff.json', JSON.stringify({
+    task: 't1', team: 'web', author: 'Bo', status: 'complete', what: 'w', why: 'w', where: 'w', how: 'w', impact: 'w',
+    goal: 'g', done: 'd', notDone: 'n', nextStep: 'n', branch: 'feature/login', commit: w.commit, evidence: 'gate',
+    openDecisions: 'none', knownTraps: 'none',
+  }));
+  assert.match(okAs(homeB, repoB, 'handoff', 'save', '--file', handoff), /Saved complete handoff/);
+});
+
+test('brief build takes a dependency branch from its newest handoff when the task has none', () => {
+  const w = world(ROOT);
+  const dir = tmpContext();
+  g(w.repo, 'checkout', '-q', 'main');
+  writeJson(dir, 'plan/tasks/t0.json', makeTask({ id: 't0', state: 'done', branch: null, commit: null }));
+  writeJson(dir, 'plan/tasks/t1.json', makeTask({ state: 'ready', dependsOn: ['t0'] }));
+  const hf = (date, branch) => `---\ntask: t0\nteam: web\nauthor: Asha\nstatus: complete\nbranch: ${branch}\n`
+    + `commit: ${w.commit}\nevidence: gate\ndate: ${date}\n---\n\n## Summary (3W1H1I)\n`;
+  write(dir, 'teams/web/handoffs/2026-12-01T100000Z-t0.md', hf('2026-12-01T10:00:00.000Z', 'task/old'));
+  write(dir, 'teams/web/handoffs/2026-12-02T100000Z-t0.md', hf('2026-12-02T10:00:00.000Z', 'feature/login'));
+  const brief = ok(w.repo, 'brief', 'build', 't1', '--context', dir, '--base', 'main', '--base-commit', g(w.repo, 'rev-parse', 'HEAD'));
+  assert.match(brief, /t0: branch feature\/login, commit [0-9a-f]{40}/);
+  assert.match(brief, /branch and commit from handoff teams\/web\/handoffs\/2026-12-02T100000Z-t0\.md/);
+  assert.doesNotMatch(brief, /task\/old/);
 });

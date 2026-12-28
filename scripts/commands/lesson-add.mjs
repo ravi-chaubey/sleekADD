@@ -1,5 +1,5 @@
 import { addLesson } from '../lib/lessons.mjs';
-import { contextFrom, maybe, configOrNull, rebuildBoard } from './_common.mjs';
+import { contextFrom, maybe, configOrNull, rebuildBoard, shareChange } from './_common.mjs';
 
 export function run({ flags, repo, out }) {
   const dir = contextFrom(flags, repo);
@@ -9,5 +9,6 @@ export function run({ flags, repo, out }) {
   const lesson = addLesson(dir, input);
   rebuildBoard(dir, config);
   out(`Lesson proposed: ${lesson.path}. It binds only after a named person approves it (sleekadd lesson approve).`);
+  shareChange(flags, repo, `sleekadd: lesson add ${lesson.id}`);
   return 0;
 }

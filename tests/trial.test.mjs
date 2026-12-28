@@ -191,8 +191,15 @@ test('Dev One builds a task: manager, brief, gate, QA, done and handoff', () => 
   const commit = git(app, 'rev-parse', 'HEAD');
   one.ok(app, 'task', 'set-state', 'add-helper', '--state', 'verifying', '--by', 'Dev One', '--commit', commit);
   one.ok(app, 'qa', 'record', 'add-helper', '--case', 'q1', '--result', 'passed', '--by', 'test-runner', '--commit', commit);
-  one.ok(app, 'task', 'set-state', 'add-helper', '--state', 'done', '--by', 'Dev One');
-  assert.match(board(one, app), /\| add-helper \| Add helper \| done \|/);
+  const early = one.run(app, 'task', 'set-state', 'add-helper', '--state', 'done', '--by', 'Dev One');
+  assert.equal(early.code, 1, 'done waits for the merge confirmation');
+  assert.match(board(one, app), /Waiting merge: add-helper/);
+  one.ok(app, 'task', 'set-state', 'add-helper', '--state', 'done', '--by', 'Dev One', '--merged-by', 'Dev One');
+  assert.match(board(one, app), /\| add-helper \| Add helper \| done \|.*\| Dev One \|/);
+  // The state change is on the remote at once, without a manual sync.
+  const shared = JSON.parse(git(remote, 'show', 'sleekadd/context:plan/tasks/add-helper.json'));
+  assert.equal(shared.state, 'done');
+  assert.equal(shared.merge.by, 'Dev One');
 
   const handoff = join(root, 'handoff.json');
   writeFileSync(handoff, JSON.stringify({
@@ -214,6 +221,10 @@ test('Dev Two resumes in a second clone, uses the stub, builds the high-risk API
 
   const summary = two.ok(app2, 'context', 'summary', '--team', 'web');
   assert.match(summary, /information from other people/);
+  // Dev One's gate evidence is shared through the context branch.
+  const helperCommit = JSON.parse(readFileSync(join(two.ok(app2, 'context', 'path').trim(), 'plan', 'tasks', 'add-helper.json'), 'utf8')).commit;
+  git(app2, 'fetch', '-q', 'origin');
+  assert.match(two.ok(app2, 'gate', 'show', '--commit', helperCommit), /Gate passed/);
   assert.match(summary, /Build list-page against the tasks-api stub/);
   assert.match(two.ok(app2, 'context', 'summary', '--team', 'api'), /tasks-api/);
 
@@ -247,7 +258,7 @@ test('Dev Two resumes in a second clone, uses the stub, builds the high-risk API
   assert.match(refused.err, /highRisk approval/);
   assert.match(board(two, app2), /Waiting approval|needs a high-risk approval|tasks-api/);
   two.ok(app2, 'task', 'approve', 'tasks-api', '--kind', 'highRisk', '--by', 'Ben');
-  two.ok(app2, 'task', 'set-state', 'tasks-api', '--state', 'done', '--by', 'Dev Two');
+  two.ok(app2, 'task', 'set-state', 'tasks-api', '--state', 'done', '--by', 'Dev Two', '--merged-by', 'Ben');
 
   two.ok(app2, 'lesson', 'add', '--team', 'api', '--title', 'Run the stub before UI work',
     '--rule', 'Start the contract stub before building UI that calls the API', '--by', 'Dev Two',

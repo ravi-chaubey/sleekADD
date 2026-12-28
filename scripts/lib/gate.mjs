@@ -136,22 +136,47 @@ export async function runGate(config, repoRoot, { timeoutMs = 600000 } = {}) {
   return { evidence, file };
 }
 
-/** Read the evidence for one commit. Returns null when there is none. */
-export function readEvidence(repoRoot, commit) {
-  if (typeof commit !== 'string' || !COMMIT.test(commit)) return null;
-  let commonDir;
-  try {
-    commonDir = execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-  } catch {
-    return null;
-  }
-  const file = join(evidenceDir(repoRoot, commonDir), `${commit}.json`);
+function readJsonOrNull(file) {
   if (!existsSync(file)) return null;
   try {
     return JSON.parse(readFileSync(file, 'utf8'));
   } catch {
     return null;
   }
+}
+
+/** The shared copy's path inside the context folder, relative to it. */
+export function contextEvidencePath(commit) {
+  return `evidence/${commit}.json`;
+}
+
+/** The file for the context branch: the same JSON (output tails are already masked), at evidence/<commit>.json. */
+export function evidenceCopy(evidence) {
+  if (!evidence || typeof evidence.commit !== 'string' || !COMMIT.test(evidence.commit)) {
+    throw new SleekError('gate evidence without a commit hash cannot be shared');
+  }
+  return { path: contextEvidencePath(evidence.commit), content: JSON.stringify(evidence, null, 2) + '\n' };
+}
+
+/**
+ * Find the evidence for one commit: the local file first, then the shared copy in the context folder.
+ * Returns { evidence, file } or null. A copy is used only when it names the same commit.
+ */
+export function findEvidence(repoRoot, commit, { contextDir } = {}) {
+  if (typeof commit !== 'string' || !COMMIT.test(commit)) return null;
+  const local = evidencePath(repoRoot, commit);
+  const ev = local ? readJsonOrNull(local) : null;
+  if (ev) return { evidence: ev, file: local };
+  if (!contextDir) return null;
+  const file = join(contextDir, contextEvidencePath(commit));
+  const shared = readJsonOrNull(file);
+  return shared && shared.commit === commit ? { evidence: shared, file } : null;
+}
+
+/** Read the evidence for one commit (local, else the shared copy in contextDir). Returns null when there is none. */
+export function readEvidence(repoRoot, commit, { contextDir } = {}) {
+  const found = findEvidence(repoRoot, commit, { contextDir });
+  return found ? found.evidence : null;
 }
 
 /** The evidence as short lines for a person: one per step, then the result. */

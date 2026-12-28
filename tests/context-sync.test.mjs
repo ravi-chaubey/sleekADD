@@ -110,6 +110,10 @@ test('context sync commits and pushes every changed and new file, and prints the
   write(dir, 'requirements.md', '# Requirements\n\nA login page.\n');
   let r = cli(w.repo, w.homeA, 'task', 'set-state', 't1', '--state', 'ready', '--by', 'Ben');
   assert.equal(r.status, 0, r.stderr);
+  // A state change in the default clone is shared at once, with the files that were waiting.
+  assert.equal(g(dir, 'log', '-1', '--format=%s'), 'sleekadd: task set-state t1 ready');
+  assert.equal(JSON.parse(remoteFile(w.bare, 'plan/tasks/t1.json')).state, 'ready');
+  write(dir, 'requirements.md', '# Requirements\n\nA login page.\nA logout link.\n');
   r = cli(w.repo, w.homeA, 'context', 'sync', '--message', 'plan: first task');
   assert.equal(r.status, 0, r.stderr);
   const head = g(dir, 'rev-parse', 'HEAD');

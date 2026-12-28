@@ -1,12 +1,13 @@
 // Helpers shared by the plan, QA, board, lesson and release commands. Not a command itself.
-import { existsSync, statSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { join, resolve, isAbsolute, dirname } from 'node:path';
+import { existsSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
+import { join, resolve, dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { SleekError } from '../lib/errors.mjs';
 import { loadConfig, CONFIG_PATH } from '../lib/config.mjs';
-import { contextDirFor, initContext } from '../lib/context.mjs';
+import { contextDirFor, initContext, refreshContext, syncContext } from '../lib/context.mjs';
 import { writeBoard } from '../lib/board.mjs';
-import { COMMIT } from '../lib/qa.mjs';
+import { readEvidence } from '../lib/gate.mjs';
+import { regenerateAll } from '../lib/handoff.mjs';
 import { checkFiles, checkTeamWrite } from '../lib/safety.mjs';
 
 /**
@@ -33,6 +34,76 @@ export function defaultContextDir(repo) {
   const dir = contextDirFor(config, root);
   if (!existsSync(join(dir, '.git'))) initContext(config, root);
   return dir;
+}
+
+/**
+ * The context folder when one exists, without making a clone: --context, else the local clone when it is there.
+ * Null when there is no config, no clone or no remote.
+ */
+export function existingContextDir(flags, repo) {
+  if (flags.context !== undefined) return contextFrom(flags, repo);
+  const root = resolve(repo || process.cwd());
+  if (!existsSync(join(root, CONFIG_PATH))) return null;
+  try {
+    const dir = contextDirFor(loadConfig(root), root);
+    return existsSync(join(dir, '.git')) ? dir : null;
+  } catch {
+    return null;
+  }
+}
+
+const oneLine = (s) => String(s ?? '').split('\n').map((l) => l.trim()).filter(Boolean).join('; ').slice(0, 300);
+const warn = (text) => process.stderr.write(`${text}\n`);
+
+/**
+ * Share a change made in the default context clone at once: commit and push every changed file, so other people
+ * see a claim or a state change without waiting for a manual sync. With --context (tests, plain folders) nothing
+ * is pushed. When the push fails (for example no network), the local change stays and one warning line says to
+ * run `context sync`. The command does not fail. Returns { shared, commit?, warning? }.
+ */
+export function shareChange(flags, repo, message) {
+  if (flags.context !== undefined) return { shared: false };
+  const root = resolve(repo || process.cwd());
+  const config = loadConfig(root);
+  const now = new Date();
+  try {
+    const r = syncContext(config, root, message, { regenerate: (d) => regenerateAll(d, config, { now }) });
+    return { shared: true, commit: r.commit };
+  } catch (e) {
+    if (!(e instanceof SleekError)) throw e;
+    const warning = `Warning: the change is saved in the local context clone but not shared (${oneLine(e.message)}). `
+      + `Run \`node "$SLEEKADD_CLI" context sync --message "${message}"\` when the remote can be reached.`;
+    warn(warning);
+    return { shared: false, warning };
+  }
+}
+
+/**
+ * Read the newest context from the remote before a decision that depends on other sessions (a manager claim).
+ * Local changes that are not pushed yet are saved first. With --context it does nothing.
+ * On a failure it prints one warning line and the caller uses the local copy.
+ */
+export function pullContext(flags, repo, dir) {
+  if (flags.context !== undefined) return { updated: false };
+  const root = resolve(repo || process.cwd());
+  const config = loadConfig(root);
+  let r = refreshContext(config, dir);
+  if (!r.updated) {
+    try {
+      syncContext(config, root, 'sleekadd: save pending changes', {
+        regenerate: (d) => regenerateAll(d, config, { now: new Date() }),
+      });
+      r = refreshContext(config, dir);
+    } catch (e) {
+      if (!(e instanceof SleekError)) throw e;
+      r = { updated: false, note: oneLine(e.message) };
+    }
+  }
+  if (!r.updated) {
+    warn(`Warning: could not read the newest context from the remote (${oneLine(r.note)}). `
+      + 'This uses the local copy, so a newer change by another session may not show.');
+  }
+  return r;
 }
 
 /** A flag value that must be given. */
@@ -72,22 +143,12 @@ export function contextCommit(contextDir) {
   }
 }
 
-/** Gate evidence for one commit from `<git common dir>/sleekadd/evidence/<commit>.json`, or null. */
-export function readGateEvidence(repo, commit) {
-  if (typeof commit !== 'string' || !COMMIT.test(commit)) return null;
-  let common;
-  try {
-    common = git(repo, ['rev-parse', '--git-common-dir']);
-  } catch {
-    return null;
-  }
-  const file = join(isAbsolute(common) ? common : join(repo, common), 'sleekadd', 'evidence', `${commit}.json`);
-  if (!existsSync(file)) return null;
-  try {
-    return JSON.parse(readFileSync(file, 'utf8'));
-  } catch {
-    return null;
-  }
+/**
+ * Gate evidence for one commit: the local file in `<git common dir>/sleekadd/evidence/`, else the shared copy in
+ * the context folder (`evidence/<commit>.json`), or null.
+ */
+export function readGateEvidence(repo, commit, contextDir) {
+  return readEvidence(repo, commit, { contextDir });
 }
 
 /** Make BOARD.md again after a change. Returns its path. */

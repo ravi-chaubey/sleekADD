@@ -3,7 +3,7 @@ import { doraMetrics, loadReleases } from '../lib/metrics.mjs';
 import { contextFrom } from './_common.mjs';
 
 const NAMES = [
-  ['leadTime', 'Lead time'],
+  ['leadTime', 'Lead time (task start to done)'],
   ['deployFrequency', 'Deploy frequency'],
   ['changeFailureRate', 'Change failure rate'],
   ['timeToRestore', 'Time to restore'],

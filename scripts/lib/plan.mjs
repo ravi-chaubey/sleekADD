@@ -12,7 +12,8 @@ export const APPROVAL_KINDS = Object.freeze(['design', 'highRisk', 'release', 'c
 
 const LIST_KEYS = ['dependsOn', 'files', 'doneCriteria', 'qa', 'approvals', 'history'];
 const TASK_KEYS = ['id', 'title', 'milestone', 'team', 'owner', 'result', 'risk', 'dependsOn', 'files',
-  'doneCriteria', 'qa', 'state', 'blocked', 'approvals', 'complianceFindings', 'branch', 'commit', 'pr', 'history'];
+  'doneCriteria', 'qa', 'state', 'blocked', 'approvals', 'complianceFindings', 'complianceCommit', 'branch', 'commit', 'pr',
+  'merge', 'history'];
 const QA_KEYS = ['id', 'criterion', 'steps', 'expected', 'type', 'result', 'evidence', 'ranBy', 'commit'];
 
 export function isSafeId(id) {
@@ -252,6 +253,17 @@ export function openComplianceFindings(task) {
   return Number.isInteger(n) && n > 0 ? n : 0;
 }
 
+/**
+ * A compliance approval that covers the current review: made for the task's current commit, for at least the
+ * number of open high findings. An approval for an earlier commit or for fewer findings covers nothing now.
+ */
+export function hasComplianceApproval(task) {
+  if (!isObject(task) || !filled(task.commit)) return false;
+  const open = openComplianceFindings(task);
+  return list(task.approvals).some((a) => isObject(a) && a.kind === 'compliance' && filled(a.by)
+    && a.commit === task.commit && Number.isInteger(a.findings) && a.findings >= open);
+}
+
 const NEXT = {
   planned: ['ready'],
   ready: ['building'],
@@ -282,14 +294,40 @@ function doneProblems(task, { config, evidenceFor }) {
   if (isHighRisk(task, config) && !hasApproval(task, 'highRisk')) {
     p.push('a high-risk task needs a highRisk approval (sleekadd task approve --kind highRisk)');
   }
-  if (openComplianceFindings(task) > 0 && !hasApproval(task, 'compliance')) {
-    p.push(`${openComplianceFindings(task)} high compliance finding(s) are open: a named person decides and records a compliance approval (sleekadd task approve --kind compliance)`);
+  if (openComplianceFindings(task) > 0 && !hasComplianceApproval(task)) {
+    p.push(`${openComplianceFindings(task)} high compliance finding(s) are open at commit ${task.commit || 'none'}: `
+      + 'a named person decides and records a compliance approval for this commit (sleekadd task approve --kind compliance)');
   }
   return p;
 }
 
+/** A task in verifying that meets every done rule: it waits only for a person to confirm the merge. */
+export function isVerified(task, { config } = {}) {
+  return isObject(task) && task.state === 'verifying' && taskShapeProblems(task).length === 0
+    && doneProblems(task, { config }).length === 0;
+}
+
+/**
+ * A lower compliance count needs a re-review: a new commit since the count was set, or a compliance approval for
+ * the current commit. Otherwise a finding could be cleared by typing a smaller number.
+ */
+function checkComplianceDrop(task, complianceHigh) {
+  const open = openComplianceFindings(task);
+  if (complianceHigh === undefined || complianceHigh >= open) return;
+  const newCommit = filled(task.commit) && filled(task.complianceCommit) && task.commit !== task.complianceCommit;
+  const signed = list(task.approvals).some((a) => isObject(a) && a.kind === 'compliance' && filled(a.by)
+    && filled(task.commit) && a.commit === task.commit);
+  if (!newCommit && !signed) {
+    refuse(`task ${task.id} has ${open} open high compliance finding(s) at commit ${task.commit || 'none'}. `
+      + `The count can go down to ${complianceHigh} only after a re-review of a new commit (--commit <hash>), `
+      + 'or after a named person records a compliance approval for this commit (sleekadd task approve --kind compliance).');
+  }
+}
+
 /** Move a task to a new state. Refuses changes that are not allowed. Returns a new task. */
-export function setTaskState(task, state, { by, reason, unblockBy, now, config, evidenceFor, plan, complianceHigh } = {}) {
+export function setTaskState(task, state, {
+  by, reason, unblockBy, now, config, evidenceFor, plan, complianceHigh, mergedBy,
+} = {}) {
   if (!STATES.includes(state)) refuse(`unknown state "${state}" (use ${STATES.join(', ')})`);
   if (complianceHigh !== undefined) {
     if (state !== 'verifying') refuse('the number of high compliance findings is recorded only with --state verifying');
@@ -298,6 +336,7 @@ export function setTaskState(task, state, { by, reason, unblockBy, now, config, 
   const shape = taskShapeProblems(task);
   if (shape.length) refuse(`task ${task && task.id} is not valid:\n- ${shape.join('\n- ')}`);
   if (!filled(by)) refuse('a state change needs the name of the person or agent who makes it (--by)');
+  checkComplianceDrop(task, complianceHigh);
   const from = task.state;
   const at = toIso(now);
   const next = structuredClone(task);
@@ -328,11 +367,20 @@ export function setTaskState(task, state, { by, reason, unblockBy, now, config, 
     }
     if (state === 'done') {
       const p = doneProblems(task, { config, evidenceFor });
+      if (!filled(mergedBy)) {
+        p.push('nobody confirmed the merge: give --merged-by <name>, the person who confirmed that the pull request '
+          + 'is merged, or that the work is merged into the integration branch');
+      }
       if (p.length) refuse(`task ${task.id} cannot be done:\n- ${p.join('\n- ')}`);
+      next.merge = { by: mergedBy.trim(), at };
     }
+    if (from === 'done') next.merge = null;
   }
   next.state = state;
-  if (complianceHigh !== undefined) next.complianceFindings = complianceHigh;
+  if (complianceHigh !== undefined) {
+    next.complianceFindings = complianceHigh;
+    next.complianceCommit = filled(task.commit) ? task.commit : null;
+  }
   next.history = [...list(task.history), entry];
   return next;
 }
@@ -373,7 +421,13 @@ export function approve(task, kind, by, now) {
   if (!APPROVAL_KINDS.includes(kind)) throw new SleekError(`unknown approval kind "${kind}" (use ${APPROVAL_KINDS.join(', ')})`);
   if (!filled(by)) throw new SleekError('an approval needs the name of the person who approves (--by)');
   const next = structuredClone(task);
-  next.approvals = [...list(task.approvals), { kind, by: by.trim(), at: toIso(now) }];
+  const entry = { kind, by: by.trim(), at: toIso(now) };
+  if (kind === 'compliance') {
+    // It covers this commit and this number of findings only. A later review needs a new decision.
+    entry.commit = filled(task.commit) ? task.commit : null;
+    entry.findings = openComplianceFindings(task);
+  }
+  next.approvals = [...list(task.approvals), entry];
   return next;
 }
 

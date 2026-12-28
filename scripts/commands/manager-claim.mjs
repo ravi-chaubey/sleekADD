@@ -1,16 +1,19 @@
 import { claimManager } from '../lib/manager.mjs';
-import { contextFrom, need, configOrNull } from './_common.mjs';
+import { contextFrom, need, configOrNull, pullContext, shareChange } from './_common.mjs';
 import { heartbeatMinutes } from './_manager.mjs';
 
 export function run({ flags, repo, out }) {
   const dir = contextFrom(flags, repo);
   const config = configOrNull(repo);
   const team = need(flags, 'team');
+  // Read the remote first, so a fresh claim by another session is seen before this one is made.
+  pullContext(flags, repo, dir);
   const r = claimManager(dir, team, {
     session: need(flags, 'session'), person: need(flags, 'person'),
     takeover: flags.takeover === true, heartbeatMinutes: heartbeatMinutes(config),
   });
-  if (flags.json) { out(JSON.stringify(r, null, 2)); return 0; }
+  const shared = shareChange(flags, repo, `sleekadd: manager claim ${team}`);
+  if (flags.json) { out(JSON.stringify({ ...r, shared: shared.shared }, null, 2)); return 0; }
   const how = r.takeover ? `took over from session ${r.previous.session}` : 'holds the team';
   out(`Session ${r.state.session} (${r.state.person}) ${how} as the ${team} manager.`);
   if (r.state.running.length) {

@@ -42,13 +42,14 @@ function dependencyLines(dependencies, contracts) {
     const id = line(d.id);
     const branch = line(d.branch);
     const commit = line(d.commit);
+    const from = d.source ? ` (branch and commit from ${line(d.source)}, not from the task file)` : '';
     if (!branch || !commit) {
-      out.push(`- ${id}: no branch or commit is recorded. Ask the manager before you start.`);
+      out.push(`- ${id}: no branch or commit is recorded${from}. Ask the manager before you start.`);
     } else if (d.inBase === true) {
-      out.push(`- ${id}: branch ${branch}, commit ${commit}: already in your base.`);
+      out.push(`- ${id}: branch ${branch}, commit ${commit}: already in your base.${from}`);
     } else {
       out.push(`- ${id}: branch ${branch}, commit ${commit}: not in your base. `
-        + `Merge ${branch} (${commit}) into your branch before you start, or wait until its pull request is merged.`);
+        + `Merge ${branch} (${commit}) into your branch before you start, or wait until its pull request is merged.${from}`);
     }
   }
   for (const c of list(contracts)) {
@@ -64,7 +65,7 @@ function dependencyLines(dependencies, contracts) {
  * RULES_EXCERPT_CHARS characters. When it is too long, the rules excerpt is cut first, then the file list.
  * The task, base, dependencies, done criteria, QA cases, docs index and report format are always kept;
  * if they alone do not fit, the brief is refused.
- * dependencies: [{ id, branch, commit, inBase }] for task dependencies; contracts: [{ name, state }].
+ * dependencies: [{ id, branch, commit, inBase, source }] for task dependencies (source: where branch and commit came from); contracts: [{ name, state }].
  */
 export function buildBrief(task, {
   files, rulesText = '', budget, base, baseCommit, docsIndex = DOCS_INDEX, branch, dependencies = [], contracts = [],

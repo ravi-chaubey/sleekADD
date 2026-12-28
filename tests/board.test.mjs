@@ -43,7 +43,7 @@ function fullContext() {
 test('an empty context folder gives a valid board', () => {
   const data = buildBoardData(tmpContext(), { now: NOW, commit: null });
   assert.deepEqual(data.progress, []);
-  assert.deepEqual(data.needsAttention, { planProblems: [], blocked: [], failedQa: [], waitingApprovals: [] });
+  assert.deepEqual(data.needsAttention, { planProblems: [], blocked: [], failedQa: [], waitingApprovals: [], waitingMerge: [] });
   assert.deepEqual(data.tasks.list, []);
   assert.deepEqual(data.lessons, { approved: [], waiting: [] });
   assert.equal(data.metrics.leadTime.text, 'not enough data yet');
@@ -186,9 +186,32 @@ test('the task table shows branch and pull request, escaped', () => {
 test('a task with open high compliance findings waits for a compliance approval', () => {
   const dir = tmpContext();
   writeJson(dir, 'plan/tasks/t1.json', makeTask({ state: 'verifying', complianceFindings: 1 }));
-  writeJson(dir, 'plan/tasks/t2.json', makeTask({ id: 't2', state: 'verifying', complianceFindings: 1,
-    approvals: [{ kind: 'compliance', by: 'Dana', at: NOW }] }));
+  writeJson(dir, 'plan/tasks/t2.json', makeTask({ id: 't2', state: 'verifying', complianceFindings: 1, commit: 'abc1234',
+    approvals: [{ kind: 'compliance', by: 'Dana', at: NOW, commit: 'abc1234', findings: 1 }] }));
+  // An approval for an earlier commit does not cover the current review.
+  writeJson(dir, 'plan/tasks/t3.json', makeTask({ id: 't3', state: 'verifying', complianceFindings: 1, commit: 'def5678',
+    approvals: [{ kind: 'compliance', by: 'Dana', at: NOW, commit: 'abc1234', findings: 1 }] }));
   const data = buildBoardData(dir, { now: NOW, config: config() });
-  assert.deepEqual(data.needsAttention.waitingApprovals, [{ task: 't1', title: 'Login page', kind: 'compliance', approver: null }]);
+  assert.deepEqual(data.needsAttention.waitingApprovals, [
+    { task: 't1', title: 'Login page', kind: 'compliance', approver: null },
+    { task: 't3', title: 'Login page', kind: 'compliance', approver: null },
+  ]);
   assert.match(renderMarkdown(data), /needs a compliance approval from a named person/);
+});
+
+test('a verified task waits for the merge confirmation; a done task shows who confirmed the merge', () => {
+  const dir = tmpContext();
+  const passed = [{ ...makeTask().qa[0], result: 'passed', ranBy: 'Asha', commit: 'abc1234' }];
+  writeJson(dir, 'plan/tasks/t1.json', makeTask({ state: 'verifying', commit: 'abc1234', qa: passed, pr: 'https://github.com/o/r/pull/3' }));
+  writeJson(dir, 'plan/tasks/t2.json', makeTask({ id: 't2', state: 'verifying', commit: 'abc1234' }));
+  writeJson(dir, 'plan/tasks/t3.json', makeTask({ id: 't3', state: 'done', commit: 'abc1234', qa: passed,
+    merge: { by: 'Asha', at: NOW } }));
+  const data = buildBoardData(dir, { now: NOW, config: config() });
+  assert.deepEqual(data.needsAttention.waitingMerge, [{ task: 't1', title: 'Login page', owner: 'Asha', pr: 'https://github.com/o/r/pull/3' }]);
+  const md = renderMarkdown(data);
+  assert.match(md, /Waiting merge: t1 .*--merged-by/);
+  assert.match(md, /\| Branch \| PR \| Merged by \|/);
+  assert.match(md, /\| t3 \| Login page \| done \|.*\| Asha \|$/m);
+  assert.match(md, /Lead time \\\(task start to done\\\)/);
+  assert.match(renderHtml(data), /<th>Merged by<\/th>/);
 });
