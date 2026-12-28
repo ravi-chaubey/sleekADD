@@ -124,3 +124,33 @@ test('CLI help exits 0', () => {
   assert.equal(r.status, 0);
   assert.match(r.stdout, /sleekadd/);
 });
+
+test('unsafe context branch and remote names are refused', () => {
+  for (const branch of ['--force', '-f', 'refs/heads/main', 'a..b', 'main', 'master', 'x/', 'x.lock']) {
+    assert.throws(() => validateConfig(defaultConfig({ ...base(), context: { branch } })), /context\.branch/, branch);
+  }
+  assert.throws(() => validateConfig(defaultConfig({ ...base(), context: { remote: '--mirror' } })), /context\.remote/);
+  assert.doesNotThrow(() => validateConfig(defaultConfig({ ...base(), context: { branch: 'team/ctx-1' } })));
+});
+
+test('CLI reads --flag=value', () => {
+  const r = spawnSync(process.execPath, [CLI, 'config', 'check', `--repo=${repoWith('{')}`], { encoding: 'utf8' });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /not valid JSON/);
+});
+
+test('CLI refuses --repo without a value', () => {
+  const r = spawnSync(process.execPath, [CLI, 'config', 'check', '--repo'], { encoding: 'utf8' });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /--repo needs a value/);
+});
+
+test('CLI works when run through a symlinked folder', async () => {
+  const { symlinkSync, realpathSync } = await import('node:fs');
+  const { dirname } = await import('node:path');
+  const link = join(mkdtempSync(join(tmpdir(), 'sleekadd-link-')), 'plugin dir');
+  symlinkSync(dirname(dirname(realpathSync(CLI))), link);
+  const r = spawnSync(process.execPath, [join(link, 'scripts', 'cli.mjs'), 'config', 'check', '--repo', repoWith('{')], { encoding: 'utf8' });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /not valid JSON/);
+});

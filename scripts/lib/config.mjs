@@ -43,6 +43,14 @@ export const DEFAULT_BUDGET = Object.freeze({
 const COMMAND_KEYS = ['test', 'lint', 'typecheck', 'build', 'format', 'run'];
 const SAFE_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
+/** A branch name that is safe to pass to git as an argument. */
+export function isSafeBranch(name) {
+  if (typeof name !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(name)) return false;
+  if (name.includes('..') || name.includes('//') || name.startsWith('refs/') || name.endsWith('/')
+    || name.endsWith('.lock') || name.endsWith('.')) return false;
+  return !['main', 'master', 'HEAD'].includes(name);
+}
+
 function isObject(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
@@ -125,11 +133,10 @@ export function validateConfig(cfg) {
   for (const [k, v] of Object.entries(cfg.budget || {})) {
     if (!Number.isInteger(v) || v <= 0) p.push(`budget.${k} must be a positive whole number`);
   }
-  if (!isObject(cfg.context) || typeof cfg.context.branch !== 'string' || !/^[A-Za-z0-9._/-]+$/.test(cfg.context.branch)
-    || ['main', 'master'].includes(cfg.context.branch)) {
-    p.push('context.branch must be a branch name that is not main or master');
+  if (!isObject(cfg.context) || !isSafeBranch(cfg.context.branch)) {
+    p.push('context.branch must be a plain branch name (not main or master, no leading "-", no "..", no "refs/")');
   }
-  if (!isObject(cfg.context) || typeof cfg.context.remote !== 'string' || !/^[A-Za-z0-9._-]+$/.test(cfg.context.remote)) {
+  if (!isObject(cfg.context) || typeof cfg.context.remote !== 'string' || !/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(cfg.context.remote)) {
     p.push('context.remote must be a git remote name');
   }
   if (typeof cfg.knowledge?.share !== 'boolean') p.push('knowledge.share must be true or false');
