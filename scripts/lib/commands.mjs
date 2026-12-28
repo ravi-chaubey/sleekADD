@@ -3,6 +3,11 @@ const load = (file) => () => import(new URL(`../commands/${file}.mjs`, import.me
 
 export const COMMANDS = {
   'config check': { help: 'Check .sleekadd/config.json', load: load('config-check') },
+  'contract check': { help: 'Check a contract file: contract check <file>', load: load('contract-check') },
+  'contract propose': { help: 'Write a new or changed contract (state proposed)', load: load('contract-propose') },
+  'contract accept': { help: 'A consumer team accepts a contract: --team --by', load: load('contract-accept') },
+  'contract test': { help: 'Check a real API against a contract: --base-url', load: load('contract-test') },
+  'stub serve': { help: 'Serve a contract\'s example responses on 127.0.0.1', load: load('stub-serve') },
   'plan check': { help: 'Check the plan for loops, unknown and duplicate ids', load: load('plan-check') },
   'task set-state': { help: 'Move a task to a new state (checks the rules)', load: load('task-set-state') },
   'task approve': { help: 'Record a named approval for a task', load: load('task-approve') },
