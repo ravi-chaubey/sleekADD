@@ -246,6 +246,69 @@ test('the contract test refuses a base URL that is not http', async () => {
   await assert.rejects(() => contractTest(sample(), 'file:///etc/passwd'), /base URL/);
 });
 
+test('a stored state is not trusted: state comes from the acceptances', () => {
+  const dir = ctx();
+  saveContract(dir, { ...sample(), state: 'agreed', acceptedBy: {} });
+  const saved = JSON.parse(readFileSync(join(dir, 'contracts', 'auth-api.json'), 'utf8'));
+  assert.equal(saved.state, 'proposed');
+  writeFileSync(join(dir, 'contracts', 'auth-api.json'), JSON.stringify({ ...sample(), version: 1, state: 'agreed', acceptedBy: {} }));
+  assert.equal(loadContract(dir, 'auth-api').state, 'proposed');
+  const both = {
+    web: { by: 'A', at: NOW, version: 1 },
+    ios: { by: 'B', at: NOW, version: 1 },
+  };
+  writeFileSync(join(dir, 'contracts', 'auth-api.json'), JSON.stringify({ ...sample(), version: 1, state: 'proposed', acceptedBy: both }));
+  assert.equal(loadContract(dir, 'auth-api').state, 'agreed');
+});
+
+test('acceptedBy entries must be well formed and for consumers', () => {
+  const ok = { by: 'A', at: NOW, version: 1 };
+  const bad = [
+    { web: null },
+    { web: 'yes' },
+    { web: { at: NOW, version: 1 } },
+    { web: { by: 'A', version: 1 } },
+    { web: { by: 'A', at: NOW, version: 1.5 } },
+    { web: { by: 'A', at: NOW } },
+    { android: ok },
+  ];
+  for (const acceptedBy of bad) {
+    assert.ok(checkContract(sample({ acceptedBy })).some((p) => /acceptedBy/.test(p)), JSON.stringify(acceptedBy));
+  }
+  assert.deepEqual(checkContract(sample({ acceptedBy: { web: ok } })), []);
+  assert.throws(() => acceptContract(sample({ acceptedBy: { web: null } }), 'ios', 'B', NOW), /acceptedBy/);
+});
+
+test('the contract test refuses a base URL with a query or a hash', async () => {
+  const fetchImpl = async () => new Response('{}', { status: 200 });
+  await assert.rejects(() => contractTest(sample(), 'http://127.0.0.1:9/?x=1', { fetchImpl }), /base URL/);
+  await assert.rejects(() => contractTest(sample(), 'http://127.0.0.1:9/#top', { fetchImpl }), /base URL/);
+});
+
+test('the contract test joins the endpoint path onto the base path', async () => {
+  const urls = [];
+  const fetchImpl = async (u) => { urls.push(String(u)); return new Response('{}', { status: 200 }); };
+  await contractTest(sample(), 'http://127.0.0.1:9/api/v1/', { fetchImpl });
+  await contractTest(sample(), 'http://127.0.0.1:9/api/v1', { fetchImpl });
+  await contractTest(sample(), 'http://127.0.0.1:9', { fetchImpl });
+  assert.deepEqual(urls, [
+    'http://127.0.0.1:9/api/v1/login', 'http://127.0.0.1:9/api/v1/users/1',
+    'http://127.0.0.1:9/api/v1/login', 'http://127.0.0.1:9/api/v1/users/1',
+    'http://127.0.0.1:9/login', 'http://127.0.0.1:9/users/1',
+  ]);
+});
+
+test('an endpoint path with . or .. segments is refused', () => {
+  for (const path of ['/a/../b', '/..', '/./x', '/a/.', '/a/..']) {
+    const c = sample();
+    c.endpoints[0].path = path;
+    assert.ok(checkContract(c).some((p) => /path/.test(p)), path);
+  }
+  const c = sample();
+  c.endpoints[0].path = '/v1.2/file.json';
+  assert.deepEqual(checkContract(c), []);
+});
+
 function cli(args) {
   return spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8' });
 }

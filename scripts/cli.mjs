@@ -23,7 +23,7 @@ export function parseArgs(argv) {
 }
 
 // Flags that always need a value. Other flags may stand alone (for example --json).
-const STRING_FLAGS = new Set(['repo', 'team', 'task', 'by', 'state', 'reason', 'base-url', 'port', 'file', 'message',
+const STRING_FLAGS = new Set(['repo', 'team', 'task', 'by', 'state', 'reason', 'base-url', 'port', 'file', 'message', 'context',
   'session', 'person', 'kind', 'case', 'result', 'evidence', 'date', 'limit', 'name', 'out', 'commit', 'branch']);
 
 export function helpText() {

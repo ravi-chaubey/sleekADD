@@ -49,7 +49,21 @@ export function checkContract(contract) {
   }
   if (c.version !== undefined && (!Number.isInteger(c.version) || c.version < 1)) p.push('version must be a positive whole number');
   if (c.state !== undefined && !STATES.includes(c.state)) p.push(`state must be one of ${STATES.join(', ')}`);
-  if (c.acceptedBy !== undefined && !isObject(c.acceptedBy)) p.push('acceptedBy must be an object');
+  if (c.acceptedBy !== undefined) {
+    if (!isObject(c.acceptedBy)) {
+      p.push('acceptedBy must be an object');
+    } else {
+      const consumers = Array.isArray(c.consumers) ? c.consumers : [];
+      for (const [team, a] of Object.entries(c.acceptedBy)) {
+        const at = `acceptedBy.${JSON.stringify(team)}`;
+        if (!consumers.includes(team)) p.push(`${at}: team is not in consumers`);
+        if (!isObject(a)) { p.push(`${at} must be an object with by, at and version`); continue; }
+        if (typeof a.by !== 'string' || !a.by.trim()) p.push(`${at}.by must be a name`);
+        if (typeof a.at !== 'string' || !a.at.trim()) p.push(`${at}.at must be a time`);
+        if (!Number.isInteger(a.version) || a.version < 1) p.push(`${at}.version must be a positive whole number`);
+      }
+    }
+  }
   if (!Array.isArray(c.endpoints) || c.endpoints.length === 0) {
     p.push('endpoints must list at least one endpoint');
     return p;
@@ -61,6 +75,8 @@ export function checkContract(contract) {
     if (!METHODS.includes(e.method)) p.push(`${at}.method must be one of ${METHODS.join(', ')}`);
     if (typeof e.path !== 'string' || !SAFE_PATH.test(e.path)) {
       p.push(`${at}.path must start with "/" and hold no spaces or query string`);
+    } else if (e.path.split('/').some((seg) => seg === '.' || seg === '..')) {
+      p.push(`${at}.path must not hold "." or ".." segments`);
     }
     const key = endpointKey(e);
     if (keys.has(key)) p.push(`duplicate endpoint ${key}`);
@@ -88,22 +104,27 @@ function assertValid(contract) {
   if (problems.length) throw contractError(problems);
 }
 
-/** The contract with keys in a fixed order, so the same input gives the same file. */
+/**
+ * The contract with keys in a fixed order, so the same input gives the same file.
+ * The state always comes from the acceptances; a stored state is ignored.
+ */
 function normalize(c) {
   const acceptedBy = {};
   for (const team of Object.keys(c.acceptedBy || {}).sort()) {
     const a = c.acceptedBy[team];
     acceptedBy[team] = { by: a.by, at: a.at, version: a.version };
   }
-  return {
+  const out = {
     name: c.name,
     provider: c.provider,
     consumers: [...c.consumers],
     version: c.version ?? 1,
-    state: c.state ?? 'proposed',
+    state: 'proposed',
     acceptedBy,
     endpoints: c.endpoints.map(normalizeEndpoint),
   };
+  out.state = isAgreed(out) ? 'agreed' : 'proposed';
+  return out;
 }
 
 function normalizeEndpoint(e) {
@@ -226,7 +247,15 @@ export async function contractTest(contract, baseUrl, { fetchImpl = fetch } = {}
   if (!base || !['http:', 'https:'].includes(base.protocol)) {
     throw new SleekError(`The base URL must be an http or https address (found ${JSON.stringify(baseUrl)})`, { code: 'CONTRACT_TEST' });
   }
-  const root = base.href.replace(/\/+$/, '');
+  if (base.search || base.hash || /[?#]/.test(String(baseUrl))) {
+    throw new SleekError(`The base URL must not hold a query or a hash (found ${JSON.stringify(baseUrl)})`, { code: 'CONTRACT_TEST' });
+  }
+  const basePath = base.pathname.replace(/\/+$/, '');
+  const urlFor = (path) => {
+    const u = new URL(base.href);
+    u.pathname = basePath + fillPath(path);
+    return u.href;
+  };
   const results = [];
   for (const e of contract.endpoints) {
     const problems = [];
@@ -238,7 +267,7 @@ export async function contractTest(contract, baseUrl, { fetchImpl = fetch } = {}
       init.headers['content-type'] = 'application/json';
     }
     try {
-      const res = await fetchImpl(root + fillPath(e.path), init);
+      const res = await fetchImpl(urlFor(e.path), init);
       if (res.status !== e.response.status) problems.push(`status ${res.status}, expected ${e.response.status}`);
       if (e.response.fields.length) {
         const text = await res.text();
