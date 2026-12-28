@@ -21,6 +21,7 @@
 | 2026-12-28 | Human answers use choice prompts with fixed options | Owner |
 | 2026-12-28 | Context and token budget with caps on summaries, briefs and reports | Owner |
 | 2026-12-28 | Health check command | Owner asked; planner shaped it |
+| 2026-12-28 | Declutter command: measure start-up context, archive old context files, keep history in git | Owner asked; planner shaped it |
 | 2026-12-28 | Shared lessons: optional at setup; a lesson binds all agents only after a person approves it | Owner |
 | 2026-12-28 | Daily work plan is a proposal a lead confirms; sleekADD never sends messages on its own | Planner; owner may change it |
 | 2026-12-28 | Version 1 uses background subagents in worktrees, not experimental agent teams | Planner; owner may change it |

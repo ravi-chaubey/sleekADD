@@ -69,6 +69,7 @@ A change in a configured high-risk area always needs a named person's approval.
 | `/sleekadd:resume` | Load the state and name the next step |
 | `/sleekadd:learn` | Record a lesson for all teams, or turn a mistake into a test or rule (section 24) |
 | `/sleekadd:health` | Check setup, hooks, branch, config and tools (section 20) |
+| `/sleekadd:declutter` | Find and shrink context that is too large (section 13) |
 
 Every skill states its inputs, steps, outputs, who decides, and the next command. Exact work goes to the CLI
 (`node "${CLAUDE_PLUGIN_ROOT}/scripts/cli.mjs" ...`, written `sleekadd ...` in this spec).
@@ -280,6 +281,16 @@ Context must never grow large. The budget lives in config, with these defaults:
 4. `sleekadd report check` refuses a sub-agent report that is too long or misses a field.
 5. Generated files keep only the newest entries; older ones stay in git history.
 6. Each agent loads only the files of its role. The test runner uses a small, cheap model.
+
+**Declutter** (`/sleekadd:declutter`, CLI `sleekadd declutter`)
+
+- It measures the files that load at session start (`CLAUDE.md`, the agent files, `.sleekadd/rules.md`) and the
+  session start summary, and lists each one that is over its budget with its size.
+- On the context branch it finds old handoffs (more than the newest five per team), `status.md` files over budget,
+  and lessons that were moved into `rules.md`.
+- It shows the plan first. With a yes, it removes those old files from the branch tree and writes one short line
+  for each in `teams/<team>/archive.md`. The full files stay in git history.
+- It never changes files on main. For a large file on main, it reports the file and suggests how to split it.
 
 ## 14. Human feedback
 
