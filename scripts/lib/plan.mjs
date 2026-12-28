@@ -214,7 +214,13 @@ export function isReady(task, plan = { tasks: [], contracts: {} }, config) {
 export function normPath(p) {
   let s = String(p ?? '').trim().replace(/\\/g, '/').replace(/\/{2,}/g, '/');
   s = s.replace(/^(\.?\/)+/, '');
-  s = s.split('/').filter((seg) => seg !== '.').join('/');
+  const out = [];
+  for (const seg of s.split('/')) {
+    if (seg === '.' ) continue;
+    if (seg === '..') { if (out.length && out[out.length - 1] !== '') out.pop(); continue; }
+    out.push(seg);
+  }
+  s = out.join('/');
   if (s === '' || s === '/') return '';
   return s.endsWith('/') ? s : `${s}/`;
 }

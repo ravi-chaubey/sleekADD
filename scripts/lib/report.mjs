@@ -6,7 +6,7 @@ import { DEFAULT_BUDGET, isSafeBranch } from './config.mjs';
 export const FIELDS = Object.freeze(['what', 'why', 'where', 'how', 'impact', 'result', 'branch', 'commit', 'evidence']);
 const LABEL = { what: 'What', why: 'Why', where: 'Where', how: 'How', impact: 'Impact' };
 export const RESULTS = Object.freeze(['done', 'blocked', 'failed']);
-const REPORT_COMMIT = /^[0-9a-f]{7,40}$/i;
+const REPORT_COMMIT = /^([0-9a-f]{40}|[0-9a-f]{64})$/;
 // "What: x", "**What:** x", "**What**: x", "- What: x".
 const FIELD_LINE = new RegExp(`^\\s*(?:[-*]\\s+)?(?:\\*\\*)?(${FIELDS.join('|')})(?:\\*\\*)?\\s*:\\s*(?:\\*\\*)?\\s?(.*)$`, 'i');
 
@@ -40,7 +40,7 @@ export function checkReport(text, budget) {
     out.result = out.result.toLowerCase();
     if (!RESULTS.includes(out.result)) problems.push(`result must be ${RESULTS.join(', ')} (found ${JSON.stringify(out.result)})`);
   }
-  if (out.commit && !REPORT_COMMIT.test(out.commit)) problems.push(`commit ${JSON.stringify(out.commit)} must be a git commit hash (7 to 40 hex characters)`);
+  if (out.commit && !REPORT_COMMIT.test(out.commit)) problems.push(`commit ${JSON.stringify(out.commit)} must be a full git commit hash (40 or 64 lower-case hex characters)`);
   if (out.branch && !isSafeBranch(out.branch)) problems.push(`branch ${JSON.stringify(out.branch)} must be the task branch (not main or master)`);
   if (problems.length) throw new SleekError(`Report refused:\n- ${problems.join('\n- ')}`, { code: 'REPORT_REFUSED', details: problems });
   return out;

@@ -47,7 +47,9 @@ test('a report without a commit, or with a bad one, is refused', () => {
   assert.throws(() => checkReport(good({ commit: 'abc' }), BUDGET), /commit/);
   assert.throws(() => checkReport(good({ commit: 'zzzzzzz' }), BUDGET), /commit/);
   assert.throws(() => checkReport(good({ commit: 'a'.repeat(41) }), BUDGET), /commit/);
-  assert.equal(checkReport(good({ commit: 'abc1234' }), BUDGET).commit, 'abc1234');
+  assert.throws(() => checkReport(good({ commit: 'abc1234' }), BUDGET), /full git commit/);
+  const full = 'abc1234'.padEnd(40, '0');
+  assert.equal(checkReport(good({ commit: full }), BUDGET).commit, full);
 });
 
 test('result, branch and evidence are checked', () => {

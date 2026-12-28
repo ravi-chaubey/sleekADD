@@ -237,3 +237,9 @@ test('reconcile finds a missing branch and an advanced commit', () => {
   assert.deepEqual(r.advanced, [{ task: 'a', commit: ahead, where: 'remote' }, { task: 'd', commit: ahead, where: 'local' }]);
   assert.deepEqual(r.unchanged, ['c']);
 });
+
+test('paths with .. segments are resolved before the overlap check', async () => {
+  const { normPath } = await import('../scripts/lib/plan.mjs');
+  assert.equal(normPath('src/../lib/x'), 'lib/x/');
+  assert.equal(normPath('./a/./b/'), 'a/b/');
+});

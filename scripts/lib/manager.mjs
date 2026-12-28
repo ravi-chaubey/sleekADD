@@ -133,7 +133,7 @@ export function recordRunning(contextDir, team, session, entry = {}, now) {
   if (typeof baseCommit !== 'string' || !COMMIT.test(baseCommit)) p.push(`baseCommit ${JSON.stringify(baseCommit)} must be a git commit hash`);
   if (p.length) refuse(`Cannot record the running task:\n- ${p.join('\n- ')}`);
   if (s.running.some((r) => r.task === task)) refuse(`task ${task} is already running`);
-  return save(contextDir, { ...s, running: [...s.running, { task, branch, base, baseCommit, startedAt: toIso(now) }] });
+  return save(contextDir, { ...s, running: [...s.running, { task, branch, base, baseCommit: baseCommit.toLowerCase(), startedAt: toIso(now) }] });
 }
 
 /** Remove a task from the running list. This does not change the task state. */
@@ -243,7 +243,7 @@ export function reconcile(state, repoRoot, { remote = 'origin' } = {}) {
       if (commit) where = 'local';
     }
     if (!commit) out.missingBranch.push(r.task);
-    else if (typeof r.baseCommit === 'string' && commit.startsWith(r.baseCommit)) out.unchanged.push(r.task);
+    else if (typeof r.baseCommit === 'string' && commit.toLowerCase().startsWith(r.baseCommit.toLowerCase())) out.unchanged.push(r.task);
     else out.advanced.push({ task: r.task, commit, where });
   }
   return out;
