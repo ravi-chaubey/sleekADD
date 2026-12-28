@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync, readdirSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync, readdirSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -276,6 +276,68 @@ test('read and list context files', () => {
   assert.throws(() => readContextFile(dir, '../x.md'), SleekError);
   assert.deepEqual(listContextFiles(dir, 'plan/'), ['plan/tasks/t1.json']);
   assert.deepEqual(listContextFiles(dir), ['index.md', 'plan/tasks/t1.json', 'teams/web/status.md']);
+});
+
+/** Another clone pushes symlinks that point outside to the context branch. */
+function pushSymlinks(w, links) {
+  const evil = join(w.t, 'evil');
+  g(w.t, 'clone', '-q', '--branch', 'sleekadd/context', w.bare, evil);
+  for (const [path, to] of links) {
+    mkdirSync(join(evil, path, '..'), { recursive: true });
+    symlinkSync(to, join(evil, path));
+  }
+  g(evil, 'add', '-A');
+  g(evil, 'commit', '-q', '-m', 'links');
+  g(evil, 'push', '-q', 'origin', 'sleekadd/context');
+}
+
+test('a save and a read through a symlink on the context branch are refused', () => {
+  const w = world();
+  const outside = mkdtempSync(join(ROOT, 'outside-'));
+  writeFileSync(join(outside, 'secret.md'), 'outside data\n');
+  const dir = asHome(w.h1, () => initContext(config(), w.u1)).dir;
+  pushSymlinks(w, [['shared', outside], ['teams/web/leak.md', join(outside, 'secret.md')]]);
+  const before = g(w.bare, 'rev-parse', 'sleekadd/context');
+  for (const path of ['shared/x.md', 'teams/web/leak.md']) {
+    assert.throws(
+      () => asHome(w.h1, () => saveContext(config(), w.u1, [{ path, content: 'mine\n' }], 'try')),
+      (e) => e instanceof SleekError && /symlink/i.test(e.message),
+      path,
+    );
+  }
+  assert.deepEqual(readdirSync(outside), ['secret.md'], 'nothing new outside');
+  assert.equal(readFileSync(join(outside, 'secret.md'), 'utf8'), 'outside data\n', 'outside file untouched');
+  assert.equal(g(w.bare, 'rev-parse', 'sleekadd/context'), before, 'nothing pushed');
+  // The local clone now holds the links. Reads through them are refused too.
+  assert.ok(existsSync(join(dir, 'shared')));
+  assert.throws(() => readContextFile(dir, 'shared/secret.md'), /symlink/i);
+  assert.throws(() => readContextFile(dir, 'teams/web/leak.md'), /symlink/i);
+  assert.equal(readContextFile(dir, 'index.md').startsWith('# Sample'), true, 'plain files still read');
+  // A save to other paths still works.
+  const r = asHome(w.h1, () => saveContext(config(), w.u1, [{ path: 'teams/web/ok.md', content: 'ok\n' }], 'ok'));
+  assert.equal(remoteFile(w, 'teams/web/ok.md'), 'ok');
+  assert.ok(r.changed);
+  assertNoForcePush(w);
+});
+
+test('a symlinked folder in the local clone is refused even when git does not track it', () => {
+  const w = world();
+  const outside = mkdtempSync(join(ROOT, 'outside-'));
+  const dir = asHome(w.h1, () => initContext(config(), w.u1)).dir;
+  symlinkSync(outside, join(dir, 'teams', 'web', 'more'));
+  writeFileSync(join(outside, 'a.md'), 'outside\n');
+  assert.throws(() => readContextFile(dir, 'teams/web/more/a.md'), /symlink/i);
+  assert.deepEqual(readdirSync(outside), ['a.md']);
+});
+
+test('saveContext refuses a very long commit message', () => {
+  const w = world();
+  asHome(w.h1, () => initContext(config(), w.u1));
+  const before = g(w.bare, 'for-each-ref');
+  assert.throws(() => asHome(w.h1, () =>
+    saveContext(config(), w.u1, [{ path: 'teams/web/a.md', content: 'a\n' }], 'm'.repeat(2001))), /2,?000/);
+  assert.equal(g(w.bare, 'for-each-ref'), before);
+  asHome(w.h1, () => saveContext(config(), w.u1, [{ path: 'teams/web/a.md', content: 'a\n' }], 'm'.repeat(2000)));
 });
 
 test('isPushed and headCommit', () => {

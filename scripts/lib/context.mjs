@@ -1,15 +1,18 @@
 // The context branch: an orphan branch in the project's own repository that holds working state.
 // It lives in a single-branch clone under ~/.sleekadd/contexts/<id>/, so the user's working tree is never touched.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  constants, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { SleekError } from './errors.mjs';
 import { isSafeBranch } from './config.mjs';
 import { git, gitOut, remoteUrl } from './git.mjs';
 import { checkFiles, checkPath, checkTeamWrite, scanText } from './safety.mjs';
 
 export const MAX_TRIES = 5;
+export const MAX_MESSAGE_CHARS = 2000;
 const REMOTE = 'origin'; // the remote name inside the context clone
 
 /** Generated files are made again after a rebase, never merged by hand. */
@@ -71,11 +74,76 @@ function initialFiles(config) {
   ];
 }
 
+// Open for writing without following a symlink at the last part, where the system supports it.
+const WRITE_FLAGS = constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | (constants.O_NOFOLLOW ?? 0);
+
+function symlinkError(relPath, part) {
+  return new SleekError(
+    `Refused: ${relPath} goes through the symlink "${part}" in the context folder. `
+    + 'A symlink can point outside the folder. Remove it from the context branch.',
+    { code: 'CONTEXT_SYMLINK', details: { path: relPath, symlink: part } },
+  );
+}
+
+function isInside(root, p) {
+  const rel = relative(root, p);
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+}
+
+/**
+ * Refuse a path when any existing part of it under dir is a symlink.
+ * Returns false when a part does not exist yet (nothing below it can exist either).
+ */
+function checkNoSymlinkParts(dir, relPath) {
+  const parts = relPath.split('/');
+  let cur = dir;
+  for (let i = 0; i < parts.length; i++) {
+    cur = join(cur, parts[i]);
+    let st;
+    try {
+      st = lstatSync(cur);
+    } catch (e) {
+      if (e.code === 'ENOENT') return false;
+      throw e;
+    }
+    if (st.isSymbolicLink()) throw symlinkError(relPath, parts.slice(0, i + 1).join('/'));
+  }
+  return true;
+}
+
+/** The real folder of the target must be inside the real context folder. */
+function checkRealParent(dir, relPath) {
+  const parent = realpathSync(dirname(join(dir, relPath)));
+  if (!isInside(realpathSync(dir), parent)) {
+    throw new SleekError(`Refused: ${relPath} is outside the context folder`, { code: 'CONTEXT_SYMLINK' });
+  }
+}
+
+/** Symlinks that git tracks at HEAD (mode 120000). Empty before the first commit. */
+function trackedSymlinks(dir) {
+  const r = git(['ls-tree', '-r', '-z', 'HEAD'], { cwd: dir, allowFail: true });
+  if (r.code !== 0) return [];
+  return r.stdout.split('\0').filter((l) => l.startsWith('120000 ')).map((l) => l.slice(l.indexOf('\t') + 1));
+}
+
+/** Refuse when a tracked symlink is one of the paths, or a folder above one of them. */
+function checkTrackedSymlinks(dir, paths) {
+  const links = trackedSymlinks(dir);
+  for (const p of paths) {
+    const hit = links.find((l) => p === l || p.startsWith(`${l}/`));
+    if (hit) throw symlinkError(p, hit);
+  }
+}
+
 function writeFiles(dir, files) {
+  checkTrackedSymlinks(dir, files.map((f) => f.path));
   for (const f of files) {
+    checkNoSymlinkParts(dir, f.path);
     const target = join(dir, f.path);
     mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, f.content ?? '');
+    checkNoSymlinkParts(dir, f.path); // again, after the folders exist
+    checkRealParent(dir, f.path);
+    writeFileSync(target, f.content ?? '', { flag: WRITE_FLAGS });
   }
 }
 
@@ -222,6 +290,9 @@ export function saveContext(config, repoRoot, files, message, { regenerate, auth
   checkFiles(files);
   if (team !== undefined) checkTeamWrite(files, team);
   if (typeof message !== 'string' || !message.trim()) throw new SleekError('A save needs a commit message');
+  if (message.length > MAX_MESSAGE_CHARS) {
+    throw new SleekError(`The commit message is ${message.length} characters; the limit is 2,000`);
+  }
   if (scanText(message).length) throw new SleekError('The commit message holds a likely secret');
 
   const branch = branchOf(config);
@@ -276,8 +347,9 @@ function authorEnv(author) {
 export function readContextFile(dir, relPath) {
   const problems = checkPath(relPath);
   if (problems.length) throw new SleekError(problems.join('; '));
-  const file = join(dir, relPath);
-  return existsSync(file) ? readFileSync(file, 'utf8') : null;
+  if (!checkNoSymlinkParts(dir, relPath)) return null;
+  checkRealParent(dir, relPath);
+  return readFileSync(join(dir, relPath), 'utf8');
 }
 
 /** List files in the context folder (sorted, forward slashes), optionally only those that start with prefix. */

@@ -104,3 +104,32 @@ test('scanText stays fast on 200 KB of tricky text', () => {
   for (const s of ['x'.repeat(200 * 1024), 'token'.repeat(40000), 'a_password_'.repeat(18000), 'eyJ'.repeat(60000)]) scanText(s);
   assert.ok(Date.now() - start < 2000, `took ${Date.now() - start} ms`);
 });
+
+test('scanText is linear on repeated JWT starts', () => {
+  const s = 'eyJ-'.repeat(50 * 1024); // 200 KB
+  const start = Date.now();
+  scanText(s);
+  assert.ok(Date.now() - start < 500, `took ${Date.now() - start} ms`);
+});
+
+test('scanText stays fast on 200 KB of text made for each pattern', () => {
+  const size = 200 * 1024;
+  const fill = (unit) => unit.repeat(Math.ceil(size / unit.length)).slice(0, size);
+  const inputs = [
+    'eyJ-', 'eyJa.', '-eyJaaaaaaaaa.eyJ', 'xoxb-', '-xoxb-a', 'ghp_', '-ghp_a', 'github_pat_', '-github_pat_a',
+    '-----BEGIN A ', '-----BEGIN ', 'AKIA', 'password', 'token=', 'secret: ', 'api_key"', ' eyJ',
+    'https://hooks.slack.com/services/', AWS_KEY + ' ',
+  ];
+  for (const unit of inputs) {
+    const start = Date.now();
+    scanText(fill(unit));
+    const ms = Date.now() - start;
+    assert.ok(ms < 500, `${JSON.stringify(unit)} took ${ms} ms`);
+  }
+});
+
+test('scanText still finds a JWT at the start of a line and after a space', () => {
+  assert.ok(scanText(`x ${JWT}`).some((x) => x.kind === 'JWT'));
+  assert.ok(scanText(`a\n${JWT}`).some((x) => x.kind === 'JWT' && x.line === 2));
+  assert.deepEqual(scanText(`x-${JWT}`).filter((x) => x.kind === 'JWT'), [], 'not inside a longer word');
+});

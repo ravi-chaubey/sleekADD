@@ -8,16 +8,18 @@ export const ALLOWED_EXTENSIONS = Object.freeze(['.md', '.json']);
 
 const PLACEHOLDER = /^(?:<.*|\$\{.*|\$[A-Z_]+.*|process\.env\..*|env\(.*|os\.environ.*|\*+|x+|\.+|(?:your|my|example|changeme|redacted)[-_a-z]*)$/i;
 
+// Every repeat is bounded, and no pattern starts inside a run of its own characters.
+// So each start position does a bounded amount of work, and long text cannot cause slow backtracking.
 const PATTERNS = [
-  { kind: 'private key', re: /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/g },
+  { kind: 'private key', re: /-----BEGIN (?:[A-Z0-9]{1,20} ){0,4}PRIVATE KEY(?: BLOCK)?-----/g },
   { kind: 'AWS access key id', re: /\b(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}\b/g },
-  { kind: 'GitHub token', re: /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})\b/g },
-  { kind: 'Slack token', re: /\bxox[abposr]-[A-Za-z0-9-]{10,}/g },
-  { kind: 'Slack webhook', re: /https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/]{20,}/g },
-  { kind: 'JWT', re: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g },
+  { kind: 'GitHub token', re: /(?<![A-Za-z0-9_])(?:gh[pousr]_[A-Za-z0-9]{36,255}|github_pat_[A-Za-z0-9_]{22,255})/g },
+  { kind: 'Slack token', re: /(?<![A-Za-z0-9_-])xox[abposr]-[A-Za-z0-9-]{10,255}/g },
+  { kind: 'Slack webhook', re: /https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/]{20,255}/g },
+  { kind: 'JWT', re: /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,4096}\.eyJ[A-Za-z0-9_-]{8,4096}\.[A-Za-z0-9_-]{8,4096}/g },
   {
     kind: 'secret assignment',
-    // The keyword comes first and the name tail is bounded, so long text cannot cause slow backtracking.
+    // The keyword comes first and the name tail is bounded.
     re: /(?:password|passwd|secret|token|api[_-]?key)[A-Za-z0-9_.-]{0,40}["']?[ \t]{0,8}[:=][ \t]{0,8}["'`]?([^\s"'`,;]{16,256})/gi,
     value: 1,
   },
@@ -27,24 +29,25 @@ function mask(s) {
   return s.length <= 6 ? '***' : `${s.slice(0, 4)}***`;
 }
 
-function lineOf(text, index) {
-  let n = 1;
-  for (let i = 0; i < index; i++) if (text.charCodeAt(i) === 10) n++;
-  return n;
-}
-
 /** Find likely secrets. Returns [{ kind, line, match }]; match is masked and never holds the full secret. */
 export function scanText(text) {
   const s = String(text ?? '');
-  const findings = [];
+  const hits = [];
   for (const { kind, re, value } of PATTERNS) {
     re.lastIndex = 0;
     for (const m of s.matchAll(re)) {
       if (value !== undefined && PLACEHOLDER.test(m[value])) continue;
-      findings.push({ kind, line: lineOf(s, m.index), match: mask(m[0]) });
+      hits.push({ kind, index: m.index, match: mask(m[0]) });
     }
   }
-  return findings.sort((a, b) => a.line - b.line);
+  // Count lines in one pass over the text, not once for each finding.
+  hits.sort((a, b) => a.index - b.index);
+  let line = 1;
+  let pos = 0;
+  return hits.map(({ kind, index, match }) => {
+    for (; pos < index; pos++) if (s.charCodeAt(pos) === 10) line++;
+    return { kind, line, match };
+  });
 }
 
 /** Problems with a path inside the context folder. An empty list means the path is fine. */
