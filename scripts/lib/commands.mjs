@@ -18,4 +18,8 @@ export const COMMANDS = {
   'context path': { help: 'Print the folder of the local context clone', load: load('context-path') },
   'gate run': { help: 'Run typecheck, lint, test, build and save evidence', load: load('gate-run') },
   'proof mask': { help: 'Mask secrets and personal data in a log (--file or stdin)', load: load('proof-mask') },
+  detect: { help: 'Show what the repository can answer before setup asks (--json)', load: load('detect') },
+  health: { help: 'Check setup, hooks, branch, config and tools; exit 1 on a failure (--json)', load: load('health') },
+  declutter: { help: 'Show context that is too large; --apply removes old handoffs and merged lessons', load: load('declutter') },
+  'guide build': { help: 'Make the team guide from config and agent files (--write saves .sleekadd/guide.md)', load: load('guide-build') },
 };
