@@ -166,3 +166,9 @@ test('sleekadd detect prints JSON', () => {
   assert.equal(t.status, 0, t.stderr);
   assert.match(t.stdout, /test: npm test/);
 });
+
+test('remote parsing drops credentials with @ in them and query strings', async () => {
+  const { parseRemote } = await import('../scripts/lib/detect.mjs');
+  assert.deepEqual(parseRemote('https://u:p@ss@h.com/o/r'), { host: 'h.com', repo: 'o/r' });
+  assert.deepEqual(parseRemote('https://h.com/o/r.git?token=abc'), { host: 'h.com', repo: 'o/r' });
+});

@@ -109,7 +109,9 @@ function contextBranchCheck(repoRoot, config, timeoutMs) {
   try {
     url = contextRemoteUrl(config, repoRoot);
   } catch (e) {
-    return item('context-branch', 'fail', e.message, `git remote add ${config.context.remote} <url>`);
+    const exists = git(['remote'], { cwd: repoRoot, allowFail: true }).stdout.split('\n').includes(config.context.remote);
+    return item('context-branch', 'fail', e.message,
+      `git remote ${exists ? 'set-url' : 'add'} ${config.context.remote} <url>`);
   }
   const branch = config.context.branch;
   let out;
