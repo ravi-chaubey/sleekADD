@@ -1,0 +1,10 @@
+{
+  "name": "sleekadd",
+  "version": "0.1.0",
+  "description": "A ready framework for agent-driven development: guided setup, project agents, rules, hooks, a shared context branch, handoffs and a board.",
+  "author": { "name": "ravi-chaubey" },
+  "homepage": "https://github.com/ravi-chaubey/sleekADD",
+  "repository": "https://github.com/ravi-chaubey/sleekADD",
+  "license": "Apache-2.0",
+  "keywords": ["agent-driven-development", "workflow", "handoff", "agents", "tdd"]
+}

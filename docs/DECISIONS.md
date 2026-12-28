@@ -1,9 +1,0 @@
-# Decisions
-
-| Date | Decision | By |
-|---|---|---|
-| 2026-12-28 | New, separate, open-source project; private until the owner says otherwise | Owner |
-| 2026-12-28 | The name must reflect agent-driven development; `add-framework` chosen | Owner asked, planner chose |
-| 2026-12-28 | Architecture documents use OKF; working state stays off the main branch | Owner |
-| 2026-12-28 | The context branch is an orphan branch without a pull request | Planner; owner may change it |
-| 2026-12-28 | Node.js 20+, no runtime dependencies | Planner; owner may change it |

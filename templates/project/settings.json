@@ -1,0 +1,13 @@
+{
+  "enabledPlugins": {
+    "sleekadd@sleekadd": true
+  },
+  "extraKnownMarketplaces": {
+    "sleekadd": {
+      "source": {
+        "source": "github",
+        "repo": "ravi-chaubey/sleekADD"
+      }
+    }
+  }
+}

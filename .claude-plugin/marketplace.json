@@ -1,0 +1,16 @@
+{
+  "name": "sleekadd",
+  "owner": {
+    "name": "ravi-chaubey"
+  },
+  "metadata": {
+    "description": "sleekADD: a ready framework for agent-driven development in Claude Code."
+  },
+  "plugins": [
+    {
+      "name": "sleekadd",
+      "source": "./",
+      "description": "A ready framework for agent-driven development."
+    }
+  ]
+}

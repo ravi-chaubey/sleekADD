@@ -1,0 +1,12 @@
+{
+  "name": "sleekadd",
+  "version": "0.1.0",
+  "description": "A Claude Code plugin that gives any team a ready framework for agent-driven development.",
+  "type": "module",
+  "private": true,
+  "license": "Apache-2.0",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test"
+  }
+}
