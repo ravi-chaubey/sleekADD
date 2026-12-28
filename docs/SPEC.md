@@ -26,7 +26,9 @@ path from idea to release with roles, evidence and shared context across teams.
 4. **Ask only what the repository cannot answer.**
 5. **Small work takes a short path.**
 6. **Main stays clean.** Working state never goes to the main branch.
-7. **The project owns its setup.** Generated files are plain, readable and editable without the plugin.
+7. **Every plan is broken down before work starts.** No task, no build.
+8. **One place to see everything.** Managers and teams read one board, made from the real project files.
+9. **The project owns its setup.** Generated files are plain, readable and editable without the plugin.
 
 ## 3. The method
 
@@ -34,7 +36,7 @@ path from idea to release with roles, evidence and shared context across teams.
 |---|---|---|
 | Discover | Project brief: users, goals, limits, existing system | Product owner |
 | Design | OKF architecture, contracts, decisions | Tech lead |
-| Plan | Task specs with files, test cases, done criteria, risk level | Tech lead |
+| Plan | Milestones, tasks and QA plan (section 13), with risk level | Tech lead |
 | Build | Failing tests, then code, on a task branch | Gate script |
 | Verify | Findings with evidence | Reviewer; a person if high risk |
 | Release | Notes, checks, rollback plan | Named approver |
@@ -56,6 +58,7 @@ A change in a configured high-risk area always needs a named person's approval.
 | `/add:setup` | Inspect the repo, interview, preview, then write the setup |
 | `/add:start` | Discover and Design for a product or large feature |
 | `/add:plan` | Write task specs |
+| `/add:board` | Refresh the shared board and give its link |
 | `/add:build` | Build one task and run the gate |
 | `/add:verify` | Review one task against its spec |
 | `/add:release` | Prepare a release; never deploy without approval |
@@ -111,6 +114,9 @@ The OKF bundle changes in the same pull request as the code it describes.
 ```text
 index.md                           generated overview: who does what now
 specs/<task-id>.md                 task specs
+plan/milestones/<id>.json          one file per milestone
+plan/tasks/<id>.json               one file per task, with its QA cases
+BOARD.md                           generated board, readable on GitHub
 contracts/<name>.md                shared APIs and data shapes, with acceptance per team
 decisions/<date>-<slug>.md         one file per decision
 teams/<team>/status.md             current state
@@ -146,7 +152,8 @@ teams/<team>/handoffs/<time>-<task-id>.md
   blocks a session.
 - **Context sync:** a single-branch clone in `~/.add/contexts/<id>/`. The user's working tree is never
   switched. Save means fetch, rebase, commit, push; a rejected push is retried up to five times. A real conflict
-  stops with a clear message; it is never forced.
+  stops with a clear message; it is never forced. Generated files (`index.md`, `BOARD.md`) are never merged by hand:
+  after a rebase the script makes them again from the source files.
 - **Gate:** runs the configured commands and records command, exit code, duration, commit and whether the tree was
   clean. Evidence from an unclean tree cannot complete a handoff.
 
@@ -176,3 +183,53 @@ needs GitHub branch protection and required CI checks. Setup recommends both.
 | Final name | ADD Framework (repo `add-framework`, plugin `add`); check trademarks before publication |
 | Licence | Apache-2.0 |
 | GitHub owner | A new organisation, so the project is not tied to one person |
+
+## 13. Plan breakdown and QA plan
+
+The planner always breaks work down: **goal → milestone → task → QA cases**. The short path has one task and its
+QA cases, without a milestone.
+
+A task is ready to build only when it has:
+
+- one clear result that fits one pull request
+- an owner and a team
+- done criteria, risk level, and the tasks it depends on
+- at least one QA case for each done criterion
+
+If a task is too large for one pull request, the planner splits it. The build command refuses a task that is not
+ready and names what is missing. Dependencies cannot form a loop.
+
+**Task states:** `planned`, `ready`, `building`, `verifying`, `blocked`, `done`. A blocked task names the reason and
+who can unblock it. A task becomes `done` only when all its QA cases pass and any required approval is recorded.
+
+**QA case:** id, the done criterion it checks, steps, expected result, type (`automated` or `manual`), result
+(`not run`, `passed`, `failed`), evidence, and who or what ran it. Automated results come from the gate. A manual
+result needs a person's name. Results belong to a commit; new code on the task sets them back to `not run`.
+
+## 14. Shared board
+
+One page for managers and teams. It is a **view**: the files on the context branch are the only source of truth,
+so nobody updates the board by hand.
+
+**It shows**
+
+1. Progress by milestone, from finished tasks and not from estimates
+2. Needs attention: blocked tasks, failed QA cases and waiting approvals, with the responsible person
+3. Tasks by state, team and owner, with links to their pull requests
+4. QA plan and results
+5. Latest handoffs, decisions and contracts
+6. The time and commit of the last update
+
+**Two forms, same data**
+
+- **`BOARD.md`** on the context branch. It always exists, and anyone with repo access can read it on GitHub.
+- **A shared Claude artifact** for people who do not use GitHub. Claude publishes it from the board data and
+  updates the same link. It starts private; a person chooses who can see it.
+
+**How live it is:** each state change, QA result, approval and handoff saves the files and makes `BOARD.md` again.
+The artifact is updated by the Claude session doing the work, at the same moments. Changes made outside a session
+appear at the next update. The board always shows its last update time, so old data is visible as old.
+
+**Limits:** scripts and hooks cannot publish the artifact; only a session with the artifact tools can. If they are
+missing, `BOARD.md` continues to work. The board never contains source code, secrets or individual performance
+scores. For a private project, setup asks before the first artifact is published.
